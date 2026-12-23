@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import subprocess
+import sys
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -23,6 +25,7 @@ class GitSource:
     cache: Path
     commit: str
     repository: str | None = None
+    branch: str | None = None          # only used as a fetch fallback
 
     def git(self, *args, **kw):
         return _run(['git', '-C', str(self.cache), *args], **kw)
@@ -32,19 +35,46 @@ class GitSource:
         return _run(['git', '-C', str(self.cache), 'cat-file', '-e', f'{self.commit}^{{commit}}'],
                     check=False).returncode == 0
 
+    def _is_own_repo(self) -> bool:
+        res = _run(['git', '-C', str(self.cache), 'rev-parse', '--absolute-git-dir'], check=False)
+        return res.returncode == 0 and Path(res.stdout.strip()).resolve() in (
+            (self.cache / '.git').resolve(), self.cache.resolve())
+
     def ensure(self) -> 'GitSource':
         """Make sure the commit is present in the cache (shallow fetch by SHA if needed)."""
         if not self.cache.exists() or not self.has_commit():
             if not self.repository:
                 raise GitError(f'commit {self.commit} not in {self.cache} and no repository to fetch from')
             self.cache.mkdir(parents=True, exist_ok=True)
-            if _run(['git', '-C', str(self.cache), 'rev-parse', '--git-dir'], check=False).returncode:
+            if not self._is_own_repo():
+                # never reuse an enclosing repository (e.g. a cache inside a project checkout)
                 self.git('init', '-q')
-            if self.git('remote', 'get-url', 'origin', check=False).returncode:
+            url = self.git('remote', 'get-url', 'origin', check=False)
+            if url.returncode:
                 self.git('remote', 'add', 'origin', self.repository)
-            self.git('fetch', '-q', '--depth', '1', 'origin', self.commit)
+            elif url.stdout.strip() != self.repository:
+                self.git('remote', 'set-url', 'origin', self.repository)
+            self._fetch()
         self.commit = self.git('rev-parse', f'{self.commit}^{{commit}}').stdout.strip()
         return self
+
+    def _fetch(self, attempts: int = 4) -> None:
+        """Shallow fetch by SHA, retried with backoff. GitHub can briefly answer "not our ref" for a
+        commit just after its branch moves; as a last resort fetch the branch tip with some depth."""
+        err = None
+        for i in range(attempts):
+            res = self.git('fetch', '-q', '--depth', '1', 'origin', self.commit, check=False)
+            if res.returncode == 0:
+                return
+            err = res.stderr.strip()
+            print(f'git fetch {self.commit[:12]} failed (attempt {i + 1}/{attempts}): {err}', file=sys.stderr)
+            if i + 1 < attempts:
+                time.sleep(5 * 2 ** i)
+        if self.branch:
+            self.git('fetch', '-q', '--depth', '200', 'origin', f'refs/heads/{self.branch}', check=False)
+            if self.has_commit():
+                return
+        raise GitError(f'cannot fetch {self.commit} from {self.repository}: {err}')
 
     # -- queries -----------------------------------------------------------------------------
     def commit_timestamp(self) -> int:

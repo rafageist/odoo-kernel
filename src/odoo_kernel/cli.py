@@ -26,7 +26,7 @@ def _lock(args) -> dict:
 def _source(args, commit=None, repository=None):
     from .gitsrc import GitSource
     lock = _lock(args) if commit is None else {'commit': commit, 'repository': repository}
-    return GitSource(Path(args.cache), lock['commit'], lock.get('repository')).ensure(), lock
+    return GitSource(Path(args.cache), lock['commit'], lock.get('repository'), lock.get('branch')).ensure(), lock
 
 
 def _print(obj, ok=True):
