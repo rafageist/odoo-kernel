@@ -93,6 +93,7 @@ jobs:
     name: Integration (PostgreSQL ${{ matrix.postgres }})
     needs: build
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -132,12 +133,13 @@ jobs:
           echo "KERNEL_DIST=$(ls -d "$RUNNER_TEMP"/k/*)" >> "$GITHUB_ENV"
           echo "KERNEL_STRICT_DIST=$(ls -d "$RUNNER_TEMP"/s/*)" >> "$GITHUB_ENV"
       - name: Integration tests
-        run: KERNEL_PYTHON="$(which python)" python -m pytest tests/integration -m "not heavy and not browser" -v
+        run: KERNEL_PYTHON="$(which python)" python -m pytest tests/integration -m "not heavy and not browser" -v -ra --timeout 900
 
   browser:
     name: Browser smoke test (Chromium, bare kernel)
     needs: build
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres:16
@@ -177,7 +179,7 @@ jobs:
       - name: Browser tests
         env:
           ODOO_BROWSER_BIN: ${{ steps.chrome.outputs.chrome-path }}
-        run: KERNEL_PYTHON="$(which python)" python -m pytest tests/integration/test_browser.py -k bare_kernel -v
+        run: KERNEL_PYTHON="$(which python)" python -m pytest tests/integration/test_browser.py -k bare_kernel -v -ra --timeout 900
 
   package:
     name: Distribution artifacts

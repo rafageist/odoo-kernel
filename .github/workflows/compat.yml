@@ -22,6 +22,7 @@ jobs:
   addons:
     name: ${{ matrix.selection }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -56,4 +57,4 @@ jobs:
           bin/odoo-kernel --cache "$ODOO_KERNEL_CACHE" build --out "$RUNNER_TEMP/dist"
           echo "KERNEL_DIST=$RUNNER_TEMP/dist" >> "$GITHUB_ENV"
       - name: Addon tests (heavy included)
-        run: KERNEL_PYTHON="$(which python)" python -m pytest "tests/integration/${{ matrix.selection }}" -v
+        run: KERNEL_PYTHON="$(which python)" python -m pytest "tests/integration/${{ matrix.selection }}" -v -ra --timeout 1800
