@@ -44,7 +44,7 @@ commit is a reviewed change of this file. Nothing ever floats on a branch name.
    - `<name>.BUILD-MANIFEST.json`
 
 Distribution name: `odoo-kernel-<series>-<profile>-<commit date>-<sha12>`, for example
-`odoo-kernel-19.0-kernel-20261222-ee4370acb7cb`.
+`odoo-kernel-19.0-kernel-20261223-6183d097e343`.
 
 ## Build manifest (`BUILD-MANIFEST.json`, schema `odoo-kernel/build-manifest/v1`)
 

@@ -4,7 +4,7 @@ A deterministic generator of **minimal, unmodified Odoo Community distributions*
 plus a small set of technical addons, taken byte for byte from one exact upstream commit, with every
 other addon physically absent.
 
-> Status: 0.1.0, unreleased. Upstream pinned to odoo/odoo `19.0` @ `ee4370ac` (see `upstream.lock.json`).
+> Status: 0.1.0, unreleased. Upstream pinned to odoo/odoo `19.0` @ `6183d097` (see `upstream.lock.json`).
 
 ## Profiles
 
@@ -42,7 +42,7 @@ python dist/kernel/odoo-bin --addons-path ext-addons -d mydb -i mail
   the same bytes.
 - **Upstream notices kept:** `LICENSE`, `COPYRIGHT` and third-party license files are unchanged.
 
-Sizes for `kernel` at `ee4370ac`:
+Sizes for `kernel` at `6183d097`:
 
 | | Upstream tree | `kernel` distribution |
 |---|---:|---:|

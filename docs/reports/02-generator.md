@@ -1,6 +1,7 @@
 # Report 02: from proof of concept to generator
 
-Date: 2026-12-23. Upstream: odoo/odoo `19.0` @ `ee4370acb7cb176e6149db8e4eef7463ea151049`.
+Date: 2026-12-23. Upstream: odoo/odoo `19.0` @ `ee4370acb7cb176e6149db8e4eef7463ea151049`, then moved to
+`6183d097e3437c8b3fd768c266732a6b09a39d6e` (see §8).
 Nothing has been published, pushed or released.
 
 ## 1. Results against the requirements
@@ -14,7 +15,7 @@ Nothing has been published, pushed or released.
 | 5 | Independent double generation + comparison | Locally: two builds into different directories, and builds hours apart, gave identical manifests and identical `.tar.gz` (see §3). Fully independent fetches: `scripts/repro_check.sh` and the CI `build` (replicas a/b on separate runners) → `reproducibility` jobs. These have **not run yet**: no CI, and the local VM was not used for two extra 250 MB fetches. |
 | 6 | Representative official addons; no unrelated business addon | 10 targets: `mail`, `contacts`, `hr`, `project`, `hr_timesheet`, `product`, `mass_mailing`, `account`, `stock`, `website`. Each must match Odoo's install rule **exactly** (implemented in `manifests.install_closure`). Every installed module must be justified by a declared dependency or a triggered `auto_install`. The full community path is tested with `hr`. |
 | 7 | GitHub Actions | `ci.yml`: unit on 3 Pythons; build ×2 profiles ×2 replicas; reproducibility; integration on PostgreSQL 16 and 17; Chromium browser; package artifact (no release). `compat.yml`: heavy addons and the full path, weekly or on demand. Lint-clean (`actionlint` 1.7.7); **not executed**. |
-| 8 | Licensing and copyright | Upstream `LICENSE`, `COPYRIGHT` and third-party license files shipped unchanged (tested). Licenses of shipped addons must be `LGPL-3` (build guard). `KERNEL-NOTICE.md` states provenance and lists the generated files. Generator: LGPL-3.0-only (**pending your confirmation**). |
+| 8 | Licensing and copyright | Upstream `LICENSE`, `COPYRIGHT` and third-party license files shipped unchanged (tested). Licenses of shipped addons must be `LGPL-3` (build guard). `KERNEL-NOTICE.md` states provenance and lists the generated files. Generator: LGPL-3.0-only (confirmed by the owner). |
 | 9 | Documentation | `docs/architecture.md`, `profiles.md`, `build.md`, `compatibility.md` (contract), `limitations.md`; README; CHANGELOG. |
 
 ## 2. Test status (honest account)
@@ -43,13 +44,16 @@ Nothing has been published, pushed or released.
 
 | Profile | Files | Bytes | `.tar.gz` | `content_digest` | `.tar.gz` sha256 |
 |---|---:|---:|---:|---|---|
-| `kernel` | 3,346 | 197,984,225 | 42,848,048 | `4ce2a022…dc9de64` | `c7c22576…4243fec` |
-| `kernel-strict` | 3,338 | 197,956,940 | 42,868,510 | `265ee16d…a05bdcf4` | `4a11b50e…70359297a` |
+| `kernel` | 3,346 | 197,984,225 | 42,849,265 | `bb657dc3…41d94bc8` | `e5116b5c…ce30fc0b92` |
+| `kernel-strict` | 3,338 | 197,956,940 | 42,869,711 | `cb78557d…62137ceab` | `b2957c99…6abf69bd122` |
+
+At commit `6183d097`. Full values are in `work/final/out/*.json`; `kernel` `tar_sha256` `32cd7f3ad29fcccf44f2c10534bc8dd325c7f80f3dd659dd375b67891e564cad`.
 
 - **Upstream tree:** 1,130,078,822 bytes, 49,123 files, 674 addon manifests. `kernel` is 17.5 % of
   the bytes and 6.8 % of the files.
-- **Same digest at different times:** the `kernel` content digest is the same for the build at 09:33
-  (`work/b1`) and the final build at 11:16 (`work/final`), into different directories.
+- **Same digest at different times:** at `ee4370ac`, the `kernel` content digest was the same for two
+  builds made hours apart into different directories. At `6183d097`, a rebuild into the existing
+  output reports `unchanged`.
 - **Build cost:** under 140 MB RSS. 18 s on an idle machine; 130–190 s with the VM saturated.
 
 ## 4. New findings in this phase
@@ -99,15 +103,28 @@ Nothing has been published, pushed or released.
    the CI artifact.
 4. Release notes generated from `BUILD-MANIFEST.json`: commit, profile, addons and roles, placeholders,
    generated files, digests.
-5. Licensing reviewed: generator license confirmed; NOTICE text reviewed; no Odoo trademark use beyond
+5. Licensing reviewed: generator license (LGPL-3.0-only, confirmed); NOTICE text reviewed; no Odoo trademark use beyond
    factual attribution; "not affiliated" statement present.
 6. Known open items closed or explicitly accepted: the SCSS warning (§ limitations); confirmation that
    the redesigned browser tests pass in CI.
-7. The upstream lock is on the current `19.0` head (or a deliberately chosen commit), and the bump PR
-   passed criteria 1 and 2.
+7. The upstream lock is on a deliberately chosen `19.0` commit (today `6183d097`), and the bump passed
+   criteria 1 and 2.
 8. Versioning decided, for example `odoo-kernel <generator version>` + `19.0-<date>-<sha12>` per distribution.
 
 ## 7. Repository
 
 - Local git repository initialized on branch `main`, with commits; no remote, nothing pushed.
 - `work/` (upstream cache, venv, PostgreSQL, builds) is ignored.
+
+## 8. Upstream lock bump: `ee4370ac` → `6183d097` (2026-12-23)
+
+- Upstream change: 1 commit, 5 files, all in `l10n_din5008` (report XML) and `stock` (JS and test).
+  None of them is shipped in the kernel.
+- Both profiles were rebuilt and pass `verify --strict`. Comparison with the `ee4370ac` builds:
+  - all 3,343 upstream files have the same sha256 and git blob
+  - addon tree ids, the 4 placeholders and the profile are identical
+  - the only differing file is the generated `KERNEL-NOTICE.md`, which names the commit
+  - the manifest's `upstream` block and the distribution name and date change accordingly
+- No Python file or manifest changed upstream, so the dependency, import and module-reference surveys
+  and the install predictions of the integration tests stay valid. The integration and browser suites
+  were not rerun locally; they run in CI against this commit.
