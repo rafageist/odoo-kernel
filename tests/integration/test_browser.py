@@ -56,8 +56,8 @@ def test_bare_kernel_web_client_in_real_browser(dist, data_dir, kernel_db, tmp_p
 
 def test_httpcase_browser_tests_with_web_tour_and_bus(dist, manifest, upstream, data_dir, kernel_db, tmp_path):
     ext = tmp_path / 'external-addons'
-    res = stage(upstream, manifest, ext, ['web_tour', 'bus'])
-    assert {'web_tour', 'bus'} <= set(res['staged'])
+    shipped = set(manifest['profile']['addons'])
+    stage(upstream, manifest, ext, sorted({'web_tour', 'bus'} - shipped))   # default profile ships both
     odoo = Odoo(dist, data_dir, ['--addons-path', f'{ext},{FIXTURE_ADDONS}'])
     p = odoo.run(kernel_db, '-i', 'kernel_smoke', '--test-enable', '--test-tags', '/kernel_smoke', '--stop-after-init')
     assert p.returncode == 0, p.log[-5000:]

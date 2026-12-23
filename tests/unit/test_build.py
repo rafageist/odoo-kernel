@@ -16,7 +16,9 @@ pytestmark = pytest.mark.unit
 def test_shipped_profiles():
     names = {p.name: p for p in available()}
     assert default().name == 'kernel'
-    assert names['kernel'].addons == ('base', 'web', 'rpc') and names['kernel'].status == 'stable'
+    assert {'base', 'web', 'rpc', 'mail', 'html_editor', 'iap'} <= set(names['kernel'].addons)
+    assert names['kernel'].status == 'stable'
+    assert names['kernel-core'].addons == ('base', 'web', 'rpc') and names['kernel-core'].status == 'experimental'
     assert names['kernel-strict'].addons == ('base', 'web') and names['kernel-strict'].status == 'experimental'
     assert names['kernel-strict'].server_wide_modules == ('base', 'web')
 
@@ -113,3 +115,23 @@ def test_bytecode_caches_are_runtime_artifacts(repo, kernel_profile, tmp_path):
     (out / 'addons/web/__pycache__/x.cpython-312.pyc').write_bytes(b'\0')
     assert verify_integrity(out) == []
     assert verify_integrity(out, strict=True) != []
+
+
+def test_init_modules(repo, kernel_profile, tmp_path):
+    """mail is not auto_install: the manifest records `-i mail`; bus comes along as its dependency."""
+    from dataclasses import replace
+    from odoo_kernel.build import BuildError, fresh_init_modules
+    from odoo_kernel.manifests import load_addons
+    build(kernel_profile, repo, tmp_path / 'core')
+    core = json.loads((tmp_path / 'core' / 'BUILD-MANIFEST.json').read_text())
+    assert core['profile']['init_modules'] == ['base']
+    with_mail = replace(kernel_profile, addons=('base', 'web', 'rpc', 'bus', 'mail'))
+    build(with_mail, repo, tmp_path / 'mail')
+    meta = json.loads((tmp_path / 'mail' / 'BUILD-MANIFEST.json').read_text())
+    assert meta['profile']['init_modules'] == ['mail']
+    assert '-i mail` installs exactly' in (tmp_path / 'mail' / 'KERNEL-NOTICE.md').read_text()
+    # a shipped auto_install addon outside the profile would be installed too: refused
+    addons = load_addons(repo)
+    kept = {n: addons[n] for n in ('base', 'web', 'rpc')}
+    with pytest.raises(BuildError, match='would install'):
+        fresh_init_modules(replace(kernel_profile, addons=('base', 'web')), kept)

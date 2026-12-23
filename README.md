@@ -8,12 +8,14 @@ other addon physically absent.
 
 ## Profiles
 
-| Profile | Status | Installed on a fresh database | Shipped, not installed |
+| Profile | Status | New database | Installed |
 |---|---|---|---|
-| `kernel` (default) | stable | `base`, `web`, `rpc` | `http_routing` |
-| `kernel-strict` | experimental | `base`, `web` (needs `-c odoo-kernel.conf`) | `http_routing` |
+| `kernel` (default) | stable | `-i mail` | `base`, `web`, `rpc`, `mail` (chatter, activities, Discuss), `html_editor`, `iap`, `bus`, `base_setup`, `web_tour` |
+| `kernel-core` | experimental | `-i base` | `base`, `web`, `rpc` (login page CSS broken by an upstream coupling) |
+| `kernel-strict` | experimental | `-i base`, `-c odoo-kernel.conf` | `base`, `web` |
 
-Both profiles also contain four generated, never-installable category placeholders. Details: [docs/profiles.md](docs/profiles.md).
+All profiles also ship `http_routing` (not installed) and four generated, never-installable category
+placeholders. Details: [docs/profiles.md](docs/profiles.md).
 
 ## Quick start
 
@@ -21,15 +23,15 @@ Both profiles also contain four generated, never-installable category placeholde
 bin/odoo-kernel fetch                                      # locked upstream commit into work/upstream
 bin/odoo-kernel build --out dist/kernel --archive-dir dist/out
 bin/odoo-kernel verify dist/kernel                         # integrity + byte identity with upstream
-python dist/kernel/odoo-bin -d mydb -i base                # needs Odoo's Python requirements
+python dist/kernel/odoo-bin -d mydb -i mail                # needs Odoo's Python requirements
 ```
 
 To add an official addon that the kernel leaves out, take it from the same commit:
 
 ```
-bin/odoo-kernel stage dist/kernel ext-addons mail           # mail + dependencies (declared and implicit)
+bin/odoo-kernel stage dist/kernel ext-addons project        # project + dependencies (declared and implicit)
 bin/odoo-kernel check-path dist/kernel ext-addons           # compatibility contract
-python dist/kernel/odoo-bin --addons-path ext-addons -d mydb -i mail
+python dist/kernel/odoo-bin --addons-path ext-addons -d mydb -i project
 ```
 
 ## What you get
@@ -42,13 +44,13 @@ python dist/kernel/odoo-bin --addons-path ext-addons -d mydb -i mail
   the same bytes.
 - **Upstream notices kept:** `LICENSE`, `COPYRIGHT` and third-party license files are unchanged.
 
-Sizes for `kernel` at `6183d097`:
+Sizes at `6183d097`:
 
-| | Upstream tree | `kernel` distribution |
-|---|---:|---:|
-| Size | 1.13 GB | 198 MB |
-| Files | 49,123 | 3,346 |
-| `.tar.gz` | | 42.8 MB |
+| | Upstream tree | `kernel` | `kernel-core` |
+|---|---:|---:|---:|
+| Size | 1.13 GB | 258 MB | 198 MB |
+| Files | 49,123 | 5,552 | 3,346 |
+| `.tar.gz` | | 52.3 MB | 42.9 MB |
 
 ## Documentation
 

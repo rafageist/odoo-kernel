@@ -46,9 +46,9 @@ def xmlid(session, ref):
                         fields=['res_id'])['result'][0]['res_id']
 
 
-def test_fresh_database_installs_exactly_the_profile(kernel_template, manifest):
+def test_fresh_database_installs_exactly_the_profile(kernel_template, manifest, kernel):
     states = module_states(kernel_template)
-    assert {n for n, s in states.items() if s == 'installed'} == {'base', 'web', 'rpc'}
+    assert {n for n, s in states.items() if s == 'installed'} == kernel
     for ph in manifest['placeholders']:
         assert states[ph['addon']] == 'uninstallable'
     assert states['http_routing'] == 'uninstalled'          # support addon: shipped, not installed
@@ -154,3 +154,18 @@ def test_external_api_json2_with_api_key(server, db, api_key):
     r = requests.post(url + '/json/2/res.users/search_read', timeout=60, json={'domain': []},
                       headers={'Authorization': 'bearer invalid', 'X-Odoo-Database': db})
     assert r.status_code == 401
+
+
+def test_chatter_message_post(server, db, kernel):
+    """mail is part of the default profile: post on a record's chatter and read it back."""
+    if 'mail' not in kernel:
+        pytest.skip('profile without mail')
+    url, _ = server
+    s = Session(url, db)
+    s.authenticate('admin', 'admin')
+    pid = s.call('res.partner', 'create', {'name': 'Chatter target'})['result']
+    r = s.call('res.partner', 'message_post', [pid], body='hello from the kernel', message_type='comment')
+    assert 'error' not in r, r
+    msgs = s.call('mail.message', 'search_read', [('model', '=', 'res.partner'), ('res_id', '=', pid)],
+                  fields=['body', 'message_type'])['result']
+    assert any('hello from the kernel' in m['body'] and m['message_type'] == 'comment' for m in msgs), msgs

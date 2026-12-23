@@ -43,7 +43,7 @@ odoo-bin  setup.py  setup.cfg  setup/odoo  requirements.txt  README.md  MANIFEST
 LICENSE  COPYRIGHT                      # upstream notices, unchanged
 odoo/                                   # framework package, unchanged
 odoo/addons/base/                       # the only entry kept in odoo/addons (test_* removed)
-addons/web/  addons/rpc/                # installed addons of the profile
+addons/web/  addons/rpc/  addons/mail/ …   # installed addons of the profile
 addons/http_routing/                    # support addon (shipped, not installed)
 addons/kernel_category_*/__manifest__.py   # generated placeholders (never installable)
 KERNEL-NOTICE.md  odoo-kernel.conf      # generated

@@ -2,7 +2,7 @@
   "name": "kernel-strict",
   "status": "experimental",
   "default": false,
-  "description": "Framework + base + web only. Requires server_wide_modules = base,web (see odoo-kernel.conf); no external RPC API.",
+  "description": "Framework + base + web only. Requires server_wide_modules = base,web (see odoo-kernel.conf); no external RPC API. Shares kernel-core's frontend CSS defect (no html_editor).",
   "addons": [
     "base",
     "web"

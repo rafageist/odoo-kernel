@@ -128,3 +128,42 @@ At commit `6183d097`. Full values are in `work/final/out/*.json`; `kernel` `tar_
 - No Python file or manifest changed upstream, so the dependency, import and module-reference surveys
   and the install predictions of the integration tests stay valid. The integration and browser suites
   were not rerun locally; they run in CI against this commit.
+
+## 9. First CI runs on GitHub and the new default profile (2026-12-23)
+
+The repository is published at `github.com/rafageist/odoo-kernel` (public; no release yet).
+
+First CI results:
+- Unit tests (3 Pythons), builds and **reproducibility pass**. The replicas a and b, fetched and built
+  on separate runners, produced byte-identical archives and manifests, the same as local builds.
+- `compat.yml` passed: all 10 official targets including the heavy ones, and the full community path.
+- The bare-kernel Chromium smoke test passed.
+- Integration found three problems:
+  1. **CI cache bug.** The upstream cache inside the checkout reused the project's own git
+     repository and fetched from the wrong origin. Fixed: the cache must be its own repository with
+     the locked origin. Fetching is also retried, with a branch fallback.
+  2. **Test bug.** The rebuild comparison recorded `branch: null`, then hung while pytest diffed 1 MB
+     of bytes. Fixed: `build()` falls back to the source's branch, and the test compares parsed keys.
+  3. **The open SCSS item, identified.** `web.assets_frontend` does not compile without `html_editor`,
+     because `web`'s `bootstrap_review_frontend.scss` uses `increase-contrast()` from
+     `html_editor.variables.scss`. The login page fell back to the error stylesheet.
+
+Decision: the default profile becomes `kernel` = `base, web, rpc` + `mail, iap, html_editor` + their
+dependencies `bus, base_setup, web_tour` (9 modules, all LGPL-3). `html_editor` imports `mail` and
+`iap` in Python, so this is the smallest correct set with a working frontend, and it adds the chatter.
+The former default is kept as `kernel-core` (experimental, with the defect documented).
+
+Static checks of the new profile:
+- The only non-test reference to an excluded addon is still the `account` docstring in `base`.
+- No undeclared imports beyond the profile.
+- The same 4 placeholders.
+- `init_modules = ['mail']`.
+
+| Profile | Files | Bytes | `.tar.gz` | `.tar.gz` sha256 |
+|---|---:|---:|---:|---|
+| `kernel` | 5,552 | 258,493,177 | 52,341,017 | `20e04b07…cb5775497` |
+| `kernel-core` | 3,346 | 197,984,490 | 42,866,436 | `282ca60d…d46304d8` |
+| `kernel-strict` | 3,338 | 197,957,111 | 42,869,947 | `6e19144f…0368488ca` |
+
+Browser testing was reduced on request: CI runs one bare-kernel DevTools smoke test. The HttpCase
+smoke test stays available for manual runs.

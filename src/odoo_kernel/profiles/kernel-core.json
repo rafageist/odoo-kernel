@@ -1,0 +1,22 @@
+{
+  "name": "kernel-core",
+  "status": "experimental",
+  "default": false,
+  "description": "Framework + base + web + rpc only. Known upstream defect: web.assets_frontend (login and public pages) does not compile without html_editor (web uses its Sass function increase-contrast), so those pages fall back to Odoo's error stylesheet.",
+  "addons": [
+    "base",
+    "web",
+    "rpc"
+  ],
+  "support_addons": [
+    "http_routing"
+  ],
+  "support_reason": {
+    "http_routing": "imported by web/tests/test_reports.py; without it --test-enable on a fresh database fails to load the registry"
+  },
+  "server_wide_modules": [
+    "base",
+    "rpc",
+    "web"
+  ]
+}

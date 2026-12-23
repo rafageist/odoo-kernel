@@ -8,7 +8,10 @@
   imported (thanks to the `http_routing` support addon), but running them unfiltered is not meaningful.
 - **Browser tests need `web_tour` and `bus`.** HttpCase loads `web.assets_tests`, whose upstream tours
   import those addons. The bare kernel web client itself does not load that bundle.
-- **No rich text editor** without `html_editor`: `fields.Html` uses `web`'s plain `HtmlField`.
+- **`kernel-core` and `kernel-strict`:** the login page and public pages use Odoo's fallback CSS,
+  because `web`'s frontend SCSS needs a Sass function defined in `html_editor` (upstream coupling).
+  There is also no rich text editor: `fields.Html` uses `web`'s plain `HtmlField`. The default
+  `kernel` has neither problem.
 - **Behaviour differs from a stock database** when addons are added later: technical auto-install
   modules are not installed retroactively (see [compatibility.md](compatibility.md#auto-install-semantics-why-installed-sets-can-differ-from-stock)).
 - **`kernel-strict`** needs `-c odoo-kernel.conf` and has no external API.
@@ -19,7 +22,5 @@
 - **Demo data** is not covered by the tests (`--without-demo`).
 - **Not covered:** platforms other than Linux; Python versions other than 3.12 for running Odoo
   (the generator itself runs on 3.10+); PostgreSQL versions other than 16, 17 (CI) and 18 (local).
-- **Open item:** an SCSS warning (`argument $color of rgba($color, $alpha) must be a color`) was
-  seen once, during an HttpCase browser run; which bundle produces it has not been identified yet. The
-  core integration test now scans every CSS bundle of the login page and the web client, plus the
-  dark and report bundles, so CI should point at it.
+- **Resolved item:** the SCSS warning (`rgba($color, $alpha)` must be a color) came from
+  `web.assets_frontend` without `html_editor`; see [profiles.md](profiles.md#kernel-stable-default).

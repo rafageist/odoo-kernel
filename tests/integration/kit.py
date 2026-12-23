@@ -29,7 +29,6 @@ WORK = ROOT / 'work'
 PY = os.environ.get('KERNEL_PYTHON', str(WORK / 'venv' / 'bin' / 'python'))
 CACHE = Path(os.environ.get('ODOO_KERNEL_CACHE', WORK / 'upstream'))
 FIXTURE_ADDONS = ROOT / 'tests' / 'fixtures' / 'addons'
-KERNEL = {'base', 'web', 'rpc'}
 LOG_LINE = re.compile(r'^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d+ \d+ (DEBUG|INFO|WARNING|ERROR|CRITICAL) ')
 ALLOWED_WARNINGS = (
     'odoo.http: Access Denied',                       # wrong-password test
@@ -110,6 +109,16 @@ def strict_dist(upstream, tmp_path_factory):
 @pytest.fixture(scope='session')
 def manifest(dist):
     return json.loads((dist / 'BUILD-MANIFEST.json').read_text())
+
+
+@pytest.fixture(scope='session')
+def kernel(manifest):
+    """Addons the profile installs on a fresh database."""
+    return set(manifest['profile']['addons'])
+
+
+def init_modules(dist):
+    return ','.join(json.loads((dist / 'BUILD-MANIFEST.json').read_text())['profile']['init_modules'])
 
 
 # -- Odoo -------------------------------------------------------------------------------------
@@ -212,9 +221,9 @@ def dbs(pg, data_dir):
 
 @pytest.fixture(scope='session')
 def kernel_template(dist, dbs, data_dir):
-    """A fresh kernel database created exactly like a stock one (`-i base`)."""
+    """A fresh kernel database, created with the profile's `-i` list (see BUILD-MANIFEST.json)."""
     db = dbs.name('kt_template')
-    p = Odoo(dist, data_dir).init(db)
+    p = Odoo(dist, data_dir).init(db, init_modules(dist))
     assert p.returncode == 0, p.log[-4000:]
     assert not log_problems(p.log), log_problems(p.log)
     return db

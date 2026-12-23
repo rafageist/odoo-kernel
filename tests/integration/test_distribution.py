@@ -19,13 +19,14 @@ def test_identity_and_integrity(dist, manifest, upstream):
 def test_minimal_inventory(dist, manifest):
     addons = {p.parent.name for r in ('odoo/addons', 'addons') for p in (dist / r).glob('*/__manifest__.py')}
     placeholders = {p['addon'] for p in manifest['placeholders']}
-    assert addons == {'base', 'web', 'rpc', 'http_routing'} | placeholders
+    prof = manifest['profile']
+    assert addons == set(prof['addons']) | set(prof['support_addons']) | placeholders
     roles = {a['name']: a['role'] for a in manifest['addons']}
-    assert roles == {'base': 'installed', 'web': 'installed', 'rpc': 'installed', 'http_routing': 'support'}
+    assert roles == {**{a: 'installed' for a in prof['addons']}, **{a: 'support' for a in prof['support_addons']}}
     assert {p['category'] for p in manifest['placeholders']} == {
         'Services/Timesheets', 'Services/Project', 'Sales/Sales', 'Marketing/Email Marketing'}
     assert len(manifest['excluded']['excluded_framework_entries']) == 24     # 23 odoo/addons/test_* + .gitkeep
-    for d in ('doc', 'debian', 'addons/mail', 'addons/bus'):
+    for d in ('doc', 'debian', 'addons/sale', 'addons/account', 'addons/portal'):
         assert not (dist / d).exists()
 
 

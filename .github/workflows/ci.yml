@@ -40,7 +40,7 @@ jobs:
     runs-on: ubuntu-24.04
     strategy:
       matrix:
-        profile: [kernel, kernel-strict]
+        profile: [kernel, kernel-core, kernel-strict]
         replica: [a, b]        # two independent fetches + builds, compared by the reproducibility job
     steps:
       - uses: actions/checkout@v4
@@ -72,7 +72,7 @@ jobs:
     runs-on: ubuntu-24.04
     strategy:
       matrix:
-        profile: [kernel, kernel-strict]
+        profile: [kernel, kernel-core, kernel-strict]
     steps:
       - uses: actions/download-artifact@v4
         with:

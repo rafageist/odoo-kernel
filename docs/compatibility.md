@@ -22,12 +22,15 @@ path must respect.
 - Declare **every** addon you use in `depends`, including the ones you import in Python, reference by
   XML id, or extend in assets. The kernel does not have the "everything is on disk" safety net of a
   stock tree.
-- Do not rely on modules that a stock database auto-installs (`base_setup`, `bus`, `html_editor`,
-  `web_tour`, `auth_totp`, `base_import`, …). Depend on them explicitly.
-- `fields.Html` renders as plain text without `html_editor`. Depend on `html_editor` for rich text.
+- Do not rely on modules that a stock database auto-installs but the profile lacks (`auth_totp`,
+  `base_import`, …; on `kernel-core` also `base_setup`, `bus`, `html_editor`, `web_tour`). Depend on
+  them explicitly.
+- On `kernel-core`/`kernel-strict`, `fields.Html` renders as plain text: depend on `html_editor` for
+  rich text. The default `kernel` includes it.
 - **HttpCase browser tests** (`browser_js`, `start_tour`) put Odoo in test mode, which loads
   `web.assets_tests`. The tours shipped in `web` and `base` import `bus` and `web_tour`, so a module
-  with browser tests must depend on `web_tour` and `bus` (tours need `web_tour` anyway). Without them
+  with browser tests must depend on `web_tour` and `bus` (tours need `web_tour` anyway; the default
+  `kernel` ships both). Without them
   the JS loader reports missing modules and the test fails.
 
 ## Rules for external addons paths

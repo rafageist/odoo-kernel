@@ -2,11 +2,17 @@
   "name": "kernel",
   "status": "stable",
   "default": true,
-  "description": "Framework + base + web + rpc. Default server-wide modules work unchanged; external API (/json/2, /xmlrpc, /jsonrpc) available.",
+  "description": "Framework + base, web, rpc + mail (chatter, messaging, activities), iap and html_editor, with their dependencies bus, base_setup and web_tour. Default server-wide modules; external API (/json/2, /xmlrpc, /jsonrpc) available.",
   "addons": [
     "base",
     "web",
-    "rpc"
+    "rpc",
+    "bus",
+    "base_setup",
+    "web_tour",
+    "iap",
+    "html_editor",
+    "mail"
   ],
   "support_addons": [
     "http_routing"

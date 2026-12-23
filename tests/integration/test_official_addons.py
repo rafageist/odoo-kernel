@@ -18,7 +18,7 @@ EXTRA_APPS = {}   # minimal staging: only the target's closure is on disk
 
 # (target, domain, placeholder categories it provides, marks)
 TARGETS = [
-    ('mail', 'Discuss', [], ()),
+    ('calendar', 'Productivity', [], ()),
     ('contacts', 'Contacts', [], ()),
     ('hr', 'Human Resources', [], ()),
     ('project', 'Services', ['base.module_category_services_project'], ()),
@@ -34,7 +34,7 @@ TARGETS = [
 @pytest.mark.addons
 @pytest.mark.parametrize('target,domain,categories', [pytest.param(t, d, c, marks=m, id=t) for t, d, c, m in TARGETS])
 def test_official_addon_from_external_path(target, domain, categories, dist, manifest, upstream, data_dir,
-                                           kernel_db, tmp_path):
+                                           kernel_db, kernel, tmp_path):
     ext = tmp_path / 'external-addons'
     res = stage(upstream, manifest, ext, [target])
     assert check_paths(manifest, [ext])['ok']
@@ -44,7 +44,7 @@ def test_official_addon_from_external_path(target, domain, categories, dist, man
     assert not log_problems(p.log), log_problems(p.log)
 
     available = local_addons(dist / 'odoo' / 'addons', ext, dist / 'addons')
-    expected = install_closure(available, {'base', 'web', 'rpc'}, [target])
+    expected = install_closure(available, kernel, [target])
     states = module_states(kernel_db)
     installed = {n for n, s in states.items() if s == 'installed'}
     assert installed == expected, {'unexpected': sorted(installed - expected), 'missing': sorted(expected - installed)}
@@ -53,7 +53,7 @@ def test_official_addon_from_external_path(target, domain, categories, dist, man
     # applications among those are recorded so a change upstream is noticed
     declared = dep_closure(available, [target])
     triggered = {n for n in installed if available[n].auto_install}
-    assert installed <= {'base', 'web', 'rpc'} | dep_closure(available, [target, *triggered])
+    assert installed <= kernel | dep_closure(available, [target, *triggered])
     extra_apps = sorted(n for n in installed - declared if available[n].application)
     assert extra_apps == EXTRA_APPS.get(target, []), extra_apps
 

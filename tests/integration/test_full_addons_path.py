@@ -9,7 +9,7 @@ from kit import Odoo, log_problems, module_states
 
 
 @pytest.mark.addons
-def test_full_community_addons_path(dist, manifest, upstream, data_dir, kernel_db, tmp_path):
+def test_full_community_addons_path(dist, manifest, upstream, data_dir, kernel_db, kernel, tmp_path):
     ext = tmp_path / 'community-addons'
     res = stage(upstream, manifest, ext, all_addons=True)
     assert len(res['staged']) > 600
@@ -20,7 +20,7 @@ def test_full_community_addons_path(dist, manifest, upstream, data_dir, kernel_d
     assert not log_problems(p.log), log_problems(p.log)
 
     available = local_addons(dist / 'odoo' / 'addons', ext, dist / 'addons')
-    expected = install_closure(available, {'base', 'web', 'rpc'}, ['hr'])
+    expected = install_closure(available, kernel, ['hr'])
     states = module_states(kernel_db)
     installed = {n for n, s in states.items() if s == 'installed'}
     assert installed == expected, {'unexpected': sorted(installed - expected), 'missing': sorted(expected - installed)}
@@ -30,7 +30,7 @@ def test_full_community_addons_path(dist, manifest, upstream, data_dir, kernel_d
     # every module is a dependency of hr or of a triggered auto_install module (whose non-required
     # dependencies, for list-valued auto_install, are installed with it)
     triggered = {n for n in installed if available[n].auto_install}
-    assert installed <= {'base', 'web', 'rpc'} | dep_closure(available, ['hr', *triggered])
+    assert installed <= kernel | dep_closure(available, ['hr', *triggered])
 
     # documented difference with a stock database: technical auto_install modules whose
     # dependencies were already installed (e.g. auth_totp -> web) are not installed retroactively

@@ -4,8 +4,11 @@
 
 - Generator package `odoo_kernel` (standard library only) and the `odoo-kernel` CLI: fetch, build,
   verify, compare, stage, check-path, analyze, survey-imports, survey-module-refs, profiles.
-- Profiles `kernel` (base, web, rpc; stable, default) and `kernel-strict` (base, web; experimental),
-  both shipping `http_routing` as a support addon.
+- Profiles `kernel` (base, web, rpc, mail, iap, html_editor + bus, base_setup, web_tour; stable,
+  default), `kernel-core` (base, web, rpc; experimental) and `kernel-strict` (base, web;
+  experimental), all shipping `http_routing` as a support addon.
+- `profile.init_modules` in the manifest: the `-i` list that creates a database with exactly the
+  profile's addons (`-i mail` for `kernel`).
 - Verbatim export with a build-time byte-identity check against git blob ids.
 - Category placeholders worked out from the commit; reserved prefix `kernel_category_`.
 - Build manifest (`odoo-kernel/build-manifest/v1`), `SHA256SUMS`, `KERNEL-NOTICE.md`, `odoo-kernel.conf`.
