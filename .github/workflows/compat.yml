@@ -1,0 +1,50 @@
+name: addon-compatibility
+
+# Heavier checks: large official addons from several domains and the full community addons path.
+on:
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['upstream.lock.json', 'src/**', 'tests/integration/**']
+
+permissions:
+  contents: read
+
+jobs:
+  addons:
+    name: ${{ matrix.selection }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        selection:
+          - test_official_addons.py
+          - test_full_addons_path.py
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: odoo
+          POSTGRES_PASSWORD: odoo
+          POSTGRES_DB: postgres
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      PGHOST: localhost
+      PGPORT: '5432'
+      PGUSER: odoo
+      PGPASSWORD: odoo
+      ODOO_KERNEL_CACHE: ${{ github.workspace }}/.upstream
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-odoo
+        with:
+          cache-dir: ${{ github.workspace }}/.upstream
+      - name: Build the kernel distribution
+        run: |
+          bin/odoo-kernel --cache "$ODOO_KERNEL_CACHE" build --out "$RUNNER_TEMP/dist"
+          echo "KERNEL_DIST=$RUNNER_TEMP/dist" >> "$GITHUB_ENV"
+      - name: Addon tests (heavy included)
+        run: KERNEL_PYTHON="$(which python)" python -m pytest "tests/integration/${{ matrix.selection }}" -v

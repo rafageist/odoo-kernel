@@ -1,0 +1,4 @@
+#!/usr/bin/env sh
+# Run the generator from a checkout without installing it (stdlib only, Python >= 3.10).
+HERE=$(cd "$(dirname "$0")/.." && pwd)
+PYTHONPATH="$HERE/src${PYTHONPATH:+:$PYTHONPATH}" exec "${PYTHON:-python3}" -m odoo_kernel "$@"

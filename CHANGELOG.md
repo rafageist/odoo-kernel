@@ -1,0 +1,16 @@
+# Changelog
+
+## 0.1.0 (unreleased)
+
+- Generator package `odoo_kernel` (standard library only) and the `odoo-kernel` CLI: fetch, build,
+  verify, compare, stage, check-path, analyze, survey-imports, survey-module-refs, profiles.
+- Profiles `kernel` (base, web, rpc; stable, default) and `kernel-strict` (base, web; experimental),
+  both shipping `http_routing` as a support addon.
+- Verbatim export with a build-time byte-identity check against git blob ids.
+- Category placeholders worked out from the commit; reserved prefix `kernel_category_`.
+- Build manifest (`odoo-kernel/build-manifest/v1`), `SHA256SUMS`, `KERNEL-NOTICE.md`, `odoo-kernel.conf`.
+- Deterministic tree and archive; idempotent output (`unchanged` / `--force` replace).
+- Staging of official addons following declared dependencies, undeclared Python imports, and
+  `base.module_*` references (presence only).
+- Unit tests (synthetic upstream), integration tests (PostgreSQL, official addons from 10 domains,
+  full community path, strict profile, real Chromium), GitHub Actions workflows (not yet run).

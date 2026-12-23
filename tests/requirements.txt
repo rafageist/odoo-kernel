@@ -1,0 +1,4 @@
+# test-only dependencies (Odoo's own requirements come from the upstream requirements.txt)
+pytest>=8
+requests
+websocket-client  # Odoo HttpCase browser tests and tests/integration/cdp.py

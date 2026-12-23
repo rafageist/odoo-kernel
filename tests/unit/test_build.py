@@ -1,0 +1,115 @@
+import json
+import tarfile
+
+import pytest
+
+from odoo_kernel.build import BuildError, build, build_tree
+from odoo_kernel.placeholders import PlaceholderError
+from odoo_kernel.profiles import Profile, available, default
+from odoo_kernel.verify import verify_integrity, verify_upstream
+
+from fakerepo import make_repo
+
+pytestmark = pytest.mark.unit
+
+
+def test_shipped_profiles():
+    names = {p.name: p for p in available()}
+    assert default().name == 'kernel'
+    assert names['kernel'].addons == ('base', 'web', 'rpc') and names['kernel'].status == 'stable'
+    assert names['kernel-strict'].addons == ('base', 'web') and names['kernel-strict'].status == 'experimental'
+    assert names['kernel-strict'].server_wide_modules == ('base', 'web')
+
+
+def test_build_contents(repo, kernel_profile, tmp_path):
+    out = tmp_path / 'dist'
+    res = build(kernel_profile, repo, out)
+    assert res['status'] == 'created'
+    meta = json.loads((out / 'BUILD-MANIFEST.json').read_text())
+    assert meta['upstream']['commit'] == repo.commit
+    assert [a['name'] for a in meta['addons']] == ['base', 'web', 'rpc']
+    assert meta['excluded']['excluded_framework_entries'] == ['test_thing']
+    assert not (out / 'odoo/addons/test_thing').exists() and not (out / 'addons/sale').exists()
+    assert (out / 'odoo/addons/base/i18n/fr.po').exists()          # translations kept
+    assert (out / 'odoo-bin').stat().st_mode & 0o111                # exec bit kept
+    assert [p['addon'] for p in meta['placeholders']] == ['kernel_category_sales_sales']
+    assert meta['placeholders'][0]['upstream_providers'] == ['sale']
+    gen = {g['path'] for g in meta['generated_files']}
+    assert gen == {'KERNEL-NOTICE.md', 'odoo-kernel.conf', 'addons/kernel_category_sales_sales/__manifest__.py'}
+    assert 'server_wide_modules = base,rpc,web' in (out / 'odoo-kernel.conf').read_text()
+    assert verify_integrity(out) == [] and verify_upstream(out, repo) == []
+
+
+def test_deterministic_and_idempotent(repo, kernel_profile, tmp_path):
+    r1 = build(kernel_profile, repo, tmp_path / 'a', archive_dir=tmp_path / 'arch_a')
+    r2 = build(kernel_profile, repo, tmp_path / 'b', archive_dir=tmp_path / 'arch_b')
+    assert r1['content_digest'] == r2['content_digest']
+    assert r1['archive']['sha256'] == r2['archive']['sha256']
+    assert r1['archive']['tar_sha256'] == r2['archive']['tar_sha256']
+    assert (tmp_path / 'a/BUILD-MANIFEST.json').read_bytes() == (tmp_path / 'b/BUILD-MANIFEST.json').read_bytes()
+    before = {p: p.stat().st_mtime_ns for p in (tmp_path / 'a').rglob('*')}
+    assert build(kernel_profile, repo, tmp_path / 'a')['status'] == 'unchanged'
+    assert before == {p: p.stat().st_mtime_ns for p in (tmp_path / 'a').rglob('*')}
+
+
+def test_tamper_is_detected_and_force_repairs(repo, kernel_profile, tmp_path):
+    out = tmp_path / 'dist'
+    build(kernel_profile, repo, out)
+    (out / 'addons/web/static/src/x.js').write_text('export const x = 2;\n')
+    (out / 'extra.txt').write_text('x')
+    problems = verify_integrity(out)
+    assert any('content changed: addons/web/static/src/x.js' in p for p in problems)
+    assert any('not in manifest: extra.txt' in p for p in problems)
+    with pytest.raises(BuildError):
+        build(kernel_profile, repo, out)
+    assert build(kernel_profile, repo, out, force=True)['status'] == 'replaced'
+    assert verify_integrity(out) == []
+
+
+def test_archive_metadata(repo, kernel_profile, tmp_path):
+    res = build(kernel_profile, repo, tmp_path / 'd', archive_dir=tmp_path / 'arch')
+    ts = json.loads((tmp_path / 'd/BUILD-MANIFEST.json').read_text())['distribution']['source_date_epoch']
+    with tarfile.open(tmp_path / 'arch' / res['archive']['file']) as tf:
+        members = tf.getmembers()
+    assert all(m.uid == 0 and m.gid == 0 and m.mtime == ts and m.uname == '' for m in members)
+    assert {m.mode for m in members} <= {0o644, 0o755}
+    names = [m.name for m in members]
+    assert names == sorted(names, key=str.encode) and names[0] == res['name']
+
+
+def test_reserved_prefix_guard(tmp_path, kernel_profile):
+    src = make_repo(tmp_path / 'up', {'addons/kernel_category_foo/__manifest__.py': "{'name': 'x'}\n"})
+    with pytest.raises(PlaceholderError):
+        build_tree(kernel_profile, src, tmp_path / 'out')
+
+
+def test_unproducible_category(tmp_path, kernel_profile):
+    src = make_repo(tmp_path / 'up', {'odoo/addons/base/data/mods.xml':
+                                      '<odoo><field ref="base.module_category_nowhere"/></odoo>\n'})
+    with pytest.raises(PlaceholderError):
+        build_tree(kernel_profile, src, tmp_path / 'out')
+
+
+def test_profile_must_be_closed_and_licensed(repo, tmp_path):
+    with pytest.raises(BuildError, match='not dependency-closed'):
+        build_tree(Profile('p', 'experimental', ('base', 'mail'), ('base',)), repo, tmp_path / 'o1')
+    with pytest.raises(BuildError, match='license'):
+        build_tree(Profile('p', 'experimental', ('base', 'proprietary'), ('base',)), repo, tmp_path / 'o2')
+    with pytest.raises(BuildError, match='server-wide'):
+        build_tree(Profile('p', 'experimental', ('base',), ('base', 'web')), repo, tmp_path / 'o3')
+
+
+def test_strict_profile_conf(repo, tmp_path):
+    strict = Profile('kernel-strict', 'experimental', ('base', 'web'), ('base', 'web'))
+    meta = build_tree(strict, repo, tmp_path / 'o')
+    assert 'server_wide_modules = base,web' in (tmp_path / 'o/odoo-kernel.conf').read_text()
+    assert not (tmp_path / 'o/addons/rpc').exists() and meta['profile']['status'] == 'experimental'
+
+
+def test_bytecode_caches_are_runtime_artifacts(repo, kernel_profile, tmp_path):
+    out = tmp_path / 'dist'
+    build(kernel_profile, repo, out)
+    (out / 'addons/web/__pycache__').mkdir()
+    (out / 'addons/web/__pycache__/x.cpython-312.pyc').write_bytes(b'\0')
+    assert verify_integrity(out) == []
+    assert verify_integrity(out, strict=True) != []

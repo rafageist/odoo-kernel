@@ -1,0 +1,59 @@
+"""The distribution built from the real commit: identity, minimality, licensing, reproducibility."""
+import json
+
+from odoo_kernel import profiles
+from odoo_kernel.analyze import references
+from odoo_kernel.build import build
+from odoo_kernel.compare import compare
+from odoo_kernel.verify import verify_integrity, verify_upstream
+
+COMMIT = json.loads((__import__('pathlib').Path(__file__).resolve().parents[2] / 'upstream.lock.json').read_text())['commit']
+
+
+def test_identity_and_integrity(dist, manifest, upstream):
+    assert manifest['upstream']['commit'] == COMMIT
+    assert verify_integrity(dist) == []
+    assert verify_upstream(dist, upstream) == []
+
+
+def test_minimal_inventory(dist, manifest):
+    addons = {p.parent.name for r in ('odoo/addons', 'addons') for p in (dist / r).glob('*/__manifest__.py')}
+    placeholders = {p['addon'] for p in manifest['placeholders']}
+    assert addons == {'base', 'web', 'rpc', 'http_routing'} | placeholders
+    roles = {a['name']: a['role'] for a in manifest['addons']}
+    assert roles == {'base': 'installed', 'web': 'installed', 'rpc': 'installed', 'http_routing': 'support'}
+    assert {p['category'] for p in manifest['placeholders']} == {
+        'Services/Timesheets', 'Services/Project', 'Sales/Sales', 'Marketing/Email Marketing'}
+    assert len(manifest['excluded']['excluded_framework_entries']) == 24     # 23 odoo/addons/test_* + .gitkeep
+    for d in ('doc', 'debian', 'addons/mail', 'addons/bus'):
+        assert not (dist / d).exists()
+
+
+def test_upstream_notices_preserved(dist, manifest, upstream):
+    for f in ('LICENSE', 'COPYRIGHT'):
+        assert (dist / f).read_bytes() == upstream.read(f)
+    assert 'LGPL' in (dist / 'LICENSE').read_text()
+    licenses = {a['name']: a['license'] for a in manifest['addons']}
+    assert set(licenses.values()) == {'LGPL-3'}
+    notice = (dist / 'KERNEL-NOTICE.md').read_text()
+    assert COMMIT in notice and 'unmodified subset' in notice
+    # third-party license files inside the kept addons are shipped too
+    assert any('LICENSE' in f['path'] and f['path'].startswith('addons/web/static/lib/') for f in manifest['files'])
+
+
+def test_no_references_to_excluded_addons(dist, manifest, upstream):
+    refs = references(dist, manifest, upstream)
+    non_test = {t: [x for v in k.values() for x in v if '[test]' not in x] for t, k in refs.items()}
+    non_test = {t: v for t, v in non_test.items() if v}
+    # the only non-test hit is a docstring example in base/models/ir_ui_view.py
+    assert non_test == {'account': ['base/models/ir_ui_view.py:1429']}, non_test
+
+
+def test_rebuild_is_identical(dist, upstream, tmp_path):
+    """Second build from the same commit, into another directory, with archives."""
+    a = build(profiles.load('kernel'), upstream, tmp_path / 'a', archive_dir=tmp_path / 'arch_a')
+    b = build(profiles.load('kernel'), upstream, tmp_path / 'b', archive_dir=tmp_path / 'arch_b')
+    res = compare(tmp_path / 'a', tmp_path / 'b', tmp_path / 'arch_a' / f"{a['name']}.json",
+                  tmp_path / 'arch_b' / f"{b['name']}.json")
+    assert res['identical'] and res['archive']['tar_gz_sha256_equal'], res
+    assert (tmp_path / 'a/BUILD-MANIFEST.json').read_bytes() == (dist / 'BUILD-MANIFEST.json').read_bytes()

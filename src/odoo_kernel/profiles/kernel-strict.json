@@ -1,0 +1,20 @@
+{
+  "name": "kernel-strict",
+  "status": "experimental",
+  "default": false,
+  "description": "Framework + base + web only. Requires server_wide_modules = base,web (see odoo-kernel.conf); no external RPC API.",
+  "addons": [
+    "base",
+    "web"
+  ],
+  "support_addons": [
+    "http_routing"
+  ],
+  "support_reason": {
+    "http_routing": "imported by web/tests/test_reports.py; without it --test-enable on a fresh database fails to load the registry"
+  },
+  "server_wide_modules": [
+    "base",
+    "web"
+  ]
+}

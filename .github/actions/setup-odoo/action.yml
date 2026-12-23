@@ -1,0 +1,33 @@
+name: Set up Odoo runtime
+description: Python 3.12, system libraries, the upstream requirements.txt of the locked commit, test tools, and the upstream git cache.
+inputs:
+  cache-dir:
+    description: Where to keep the upstream git cache
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - name: System libraries (psycopg2, python-ldap build)
+      shell: bash
+      run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libpq-dev libldap2-dev libsasl2-dev
+    - name: Upstream commit id
+      id: lock
+      shell: bash
+      run: echo "commit=$(python -c 'import json; print(json.load(open("upstream.lock.json"))["commit"])')" >> "$GITHUB_OUTPUT"
+    - name: Cache upstream git objects
+      uses: actions/cache@v4
+      with:
+        path: ${{ inputs.cache-dir }}
+        key: upstream-${{ steps.lock.outputs.commit }}
+    - name: Fetch upstream commit
+      shell: bash
+      run: bin/odoo-kernel --cache "${{ inputs.cache-dir }}" fetch
+    - name: Odoo requirements (unchanged upstream list) and test tools
+      shell: bash
+      run: |
+        git -C "${{ inputs.cache-dir }}" show "${{ steps.lock.outputs.commit }}:requirements.txt" > "$RUNNER_TEMP/requirements.txt"
+        python -m pip install -q --upgrade pip
+        python -m pip install -q -r "$RUNNER_TEMP/requirements.txt" -r tests/requirements.txt

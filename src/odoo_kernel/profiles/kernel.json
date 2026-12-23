@@ -1,0 +1,22 @@
+{
+  "name": "kernel",
+  "status": "stable",
+  "default": true,
+  "description": "Framework + base + web + rpc. Default server-wide modules work unchanged; external API (/json/2, /xmlrpc, /jsonrpc) available.",
+  "addons": [
+    "base",
+    "web",
+    "rpc"
+  ],
+  "support_addons": [
+    "http_routing"
+  ],
+  "support_reason": {
+    "http_routing": "imported by web/tests/test_reports.py; without it --test-enable on a fresh database fails to load the registry"
+  },
+  "server_wide_modules": [
+    "base",
+    "rpc",
+    "web"
+  ]
+}

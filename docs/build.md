@@ -1,0 +1,115 @@
+# Build process
+
+## Commands
+
+```
+bin/odoo-kernel fetch                                   # locked commit into the git cache (work/upstream)
+bin/odoo-kernel build --out DIST [--profile kernel-strict] [--archive-dir OUT] [--force]
+bin/odoo-kernel verify DIST [--strict] [--offline]
+bin/odoo-kernel compare DIST_A DIST_B [--archive-a A.json --archive-b B.json]
+bin/odoo-kernel stage DIST EXT mail [more addons] | --all
+bin/odoo-kernel check-path DIST EXT [EXT...]
+bin/odoo-kernel analyze DIST | survey-imports | survey-module-refs | profiles
+```
+
+Global options: `--cache DIR` (env `ODOO_KERNEL_CACHE`, default `work/upstream`) and `--lock FILE`
+(env `ODOO_KERNEL_LOCK`, default `upstream.lock.json`). `build` also accepts `--commit` and
+`--repository` instead of the lock file. `bin/odoo-kernel` runs from a checkout; `pip install .`
+installs the `odoo-kernel` command.
+
+## Upstream lock
+
+`upstream.lock.json` pins repository, branch (informational) and commit. Moving to a new upstream
+commit is a reviewed change of this file. Nothing ever floats on a branch name.
+
+## Steps of `build`
+
+1. **Resolve the commit** in the cache. A shallow `git fetch --depth 1 origin <sha>` runs if it is missing.
+2. **Read all manifests** at the commit and **check the profile**: closure, licenses, server-wide modules.
+   Also check that no upstream addon uses the reserved prefix `kernel_category_`.
+3. **Export verbatim.** `git archive` of the root files, `odoo/` minus every `odoo/addons/*` entry that
+   is not kept, and the kept `addons/*`, streamed into a temporary directory next to `--out`.
+4. **Check the invariant.** Every expected upstream path is exported with the same git blob id. No
+   extra file exists. Symlinks and submodules are rejected.
+5. **Generate the placeholders** required by the kept addons' data files.
+6. **Write the generated files** (`odoo-kernel.conf`, `KERNEL-NOTICE.md`) and **normalize metadata**:
+   mode 0644/0755 from git, mtime = commit time.
+7. **Write `BUILD-MANIFEST.json` and `SHA256SUMS`.**
+8. **Finalize idempotently.** If `--out` exists, has the same manifest and passes a strict integrity
+   check, it is left untouched (`"status": "unchanged"`). If it differs, the build stops unless
+   `--force`, which swaps the directories atomically (`"replaced"`).
+9. **Archive** (optional, `--archive-dir`):
+   - `<name>.tar.gz` and `<name>.tar.gz.sha256`
+   - `<name>.json`: tar and tar.gz digests, content digest
+   - `<name>.BUILD-MANIFEST.json`
+
+Distribution name: `odoo-kernel-<series>-<profile>-<commit date>-<sha12>`, for example
+`odoo-kernel-19.0-kernel-20261222-ee4370acb7cb`.
+
+## Build manifest (`BUILD-MANIFEST.json`, schema `odoo-kernel/build-manifest/v1`)
+
+| Key | Content |
+|---|---|
+| `generator` | name, version |
+| `distribution` | name, series, `content_digest`, `source_date_epoch` (commit time) |
+| `upstream` | repository, branch, commit, commit date, root tree id |
+| `profile` | the profile as used |
+| `addons[]` | name, path, version, license, author, `role` (installed/support), upstream tree id |
+| `placeholders[]` | addon, category, xmlid, `referenced_by`, `upstream_providers` |
+| `excluded` | upstream addon count, excluded count, excluded `odoo/addons` entries |
+| `generated_files[]` | path, sha256, purpose |
+| `files[]` | **every** file: path, size, mode, sha256, `origin` (upstream/generated), `git_blob` for upstream files |
+
+`content_digest` = sha256 over the sorted `"<mode> <sha256> <path>\n"` lines of all files except the
+manifest and `SHA256SUMS`. It identifies the tree content independently of the archive format.
+`SHA256SUMS` covers every file except itself, the manifest included, and works with `sha256sum -c`.
+
+## Determinism
+
+- **Inputs:** commit, profile, generator version. There are no timestamps, host names or absolute
+  paths in the output.
+- **Tree:** file contents come from git blobs; modes are normalized; mtimes equal the commit time; the
+  manifest is written with a stable key order.
+- **Archive:**
+  - GNU tar, entries sorted bytewise, owner 0:0 with empty user and group names, mtime = commit time
+  - gzip level 9 with mtime 0 and no file name in the header
+- **Caveat:** the `.tar.gz` bytes also depend on the zlib implementation (zlib and zlib-ng produce
+  different streams). The canonical identity is therefore `tar_sha256` (uncompressed) plus
+  `content_digest`; `sha256` of the `.tar.gz` is stable for a given toolchain.
+
+## Verification
+
+- `verify DIST` checks integrity (manifest ↔ disk ↔ `SHA256SUMS`, placeholders, generated files,
+  addon set). With the git cache it also checks upstream identity: blob ids against `ls-tree`, tree
+  ids of every kept addon, completeness, and LICENSE/COPYRIGHT presence.
+- Python writes `__pycache__/*.pyc` next to the sources when Odoo runs from the tree. Those are
+  ignored unless `--strict`.
+
+## Reproducibility check
+
+- `scripts/repro_check.sh [profile]` makes two independent shallow fetches into separate caches, two
+  builds and two archives, then compares them byte for byte.
+- In CI, the `build` job runs the same thing as two replicas on separate runners, and the
+  `reproducibility` job compares their artifacts.
+
+## Continuous integration (`.github/workflows/`, prepared and not yet run)
+
+| Workflow / job | What it does |
+|---|---|
+| `ci.yml` › `unit` | offline unit tests on Python 3.10, 3.12, 3.13 |
+| `ci.yml` › `build` | {kernel, kernel-strict} × {replica a, b}: independent fetch, build, idempotency, `verify --strict`, archive artifact |
+| `ci.yml` › `reproducibility` | byte comparison of replica a/b archives and manifests |
+| `ci.yml` › `integration` | PostgreSQL 16 and 17 services; upstream `requirements.txt` (with python-ldap); light integration suite against the built artifacts |
+| `ci.yml` › `browser` | Chrome via `browser-actions/setup-chrome`; bare-kernel DevTools test and the HttpCase smoke test; a missing browser fails the job |
+| `ci.yml` › `package` | collects the archives, digests and manifests as one artifact (30 days); **no release is created** |
+| `compat.yml` | weekly, on demand, and on changes to the lock/src/tests: heavy official addons and the full community addons path |
+
+## Local development
+
+```
+scripts/test.sh                       # unit tests only (cheap, offline)
+scripts/bootstrap.sh                  # work/venv, private PostgreSQL, upstream cache
+scripts/test.sh tests/integration -m "not heavy and not browser"
+```
+
+Heavy and browser suites are intended for CI.
