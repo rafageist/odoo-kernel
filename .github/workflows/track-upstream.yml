@@ -1,0 +1,116 @@
+name: track-upstream
+
+# Follows the locked upstream branch (odoo/odoo 19.0). When its head moves, the candidate commit goes
+# through the full CI and the compatibility suite; only if both pass is upstream.lock.json on main
+# moved to it. On failure the lock stays on the last good commit and an issue is opened or updated.
+on:
+  schedule:
+    - cron: '23 4 * * *'
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: 'Upstream commit to try (default: head of the locked branch)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: track-upstream
+  cancel-in-progress: false
+
+jobs:
+  detect:
+    name: Detect upstream change
+    runs-on: ubuntu-24.04
+    outputs:
+      commit: ${{ steps.d.outputs.commit }}
+      current: ${{ steps.d.outputs.current }}
+      changed: ${{ steps.d.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: d
+        env:
+          REQUESTED: ${{ inputs.commit }}
+        run: |
+          set -euo pipefail
+          read -r repo branch current < <(python3 -c 'import json; l = json.load(open("upstream.lock.json")); print(l["repository"], l["branch"], l["commit"])')
+          target="${REQUESTED:-}"
+          if [ -z "$target" ]; then
+            target="$(git ls-remote "$repo" "refs/heads/$branch" | cut -f1)"
+          fi
+          [[ "$target" =~ ^[0-9a-f]{40}$ ]] || { echo "bad commit id: '$target'"; exit 1; }
+          changed=false; [ "$target" != "$current" ] && changed=true
+          echo "locked $current, candidate $target, changed=$changed"
+          { echo "commit=$target"; echo "current=$current"; echo "changed=$changed"; } >> "$GITHUB_OUTPUT"
+
+  ci:
+    needs: detect
+    if: needs.detect.outputs.changed == 'true'
+    uses: ./.github/workflows/ci.yml
+    with:
+      commit: ${{ needs.detect.outputs.commit }}
+
+  compat:
+    needs: detect
+    if: needs.detect.outputs.changed == 'true'
+    uses: ./.github/workflows/compat.yml
+    with:
+      commit: ${{ needs.detect.outputs.commit }}
+
+  promote:
+    name: Move the lock on main
+    needs: [detect, ci, compat]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      COMMIT: ${{ needs.detect.outputs.commit }}
+      CURRENT: ${{ needs.detect.outputs.current }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: ./.github/actions/apply-lock
+        with:
+          commit: ${{ needs.detect.outputs.commit }}
+      - name: Commit and push
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add upstream.lock.json
+          if git diff --cached --quiet; then echo "lock already at $COMMIT"; exit 0; fi
+          git commit -q -m "Track upstream 19.0 @ ${COMMIT:0:12}" \
+            -m "Upstream changes: https://github.com/odoo/odoo/compare/${CURRENT}...${COMMIT}" \
+            -m "Validated by ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          git pull -q --rebase origin main
+          git push origin HEAD:main
+
+  report-failure:
+    name: Report a failing upstream commit
+    needs: [detect, ci, compat]
+    if: failure() && needs.detect.outputs.changed == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      COMMIT: ${{ needs.detect.outputs.commit }}
+      CURRENT: ${{ needs.detect.outputs.current }}
+    steps:
+      - run: |
+          set -euo pipefail
+          title='Upstream tracking is blocked'
+          body="Candidate odoo/odoo commit \`${COMMIT}\` failed validation; the lock stays on \`${CURRENT}\`.
+
+          - Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
+          - Upstream changes: https://github.com/odoo/odoo/compare/${CURRENT}...${COMMIT}"
+          number="$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number // empty')"
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi

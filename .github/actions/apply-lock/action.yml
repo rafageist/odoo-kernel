@@ -1,0 +1,26 @@
+name: Apply upstream commit override
+description: When a commit is given (upstream tracking), write it into upstream.lock.json of the workspace before anything reads the lock.
+inputs:
+  commit:
+    description: Full 40-character upstream commit id; empty keeps the committed lock
+    required: false
+    default: ''
+runs:
+  using: composite
+  steps:
+    - if: inputs.commit != ''
+      shell: bash
+      env:
+        COMMIT: ${{ inputs.commit }}
+      run: |
+        python3 - <<'PY'
+        import json, os, re
+        commit = os.environ['COMMIT']
+        assert re.fullmatch(r'[0-9a-f]{40}', commit), commit
+        lock = json.load(open('upstream.lock.json'))
+        print(f"upstream override: {lock['commit']} -> {commit}")
+        lock['commit'] = commit
+        with open('upstream.lock.json', 'w') as f:
+            json.dump(lock, f, indent=2)
+            f.write('\n')
+        PY

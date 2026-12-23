@@ -5,12 +5,18 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  workflow_call:              # used by track-upstream.yml to test a candidate upstream commit
+    inputs:
+      commit:
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ inputs.commit }}
   cancel-in-progress: true
 
 jobs:
@@ -41,6 +47,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - uses: ./.github/actions/apply-lock
+        with:
+          commit: ${{ inputs.commit }}
       - name: Fetch the locked upstream commit (no cache, independent per replica)
         run: bin/odoo-kernel --cache "$RUNNER_TEMP/upstream" fetch
       - name: Build
@@ -105,6 +114,9 @@ jobs:
       ODOO_KERNEL_CACHE: ${{ github.workspace }}/.upstream
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/apply-lock
+        with:
+          commit: ${{ inputs.commit }}
       - uses: ./.github/actions/setup-odoo
         with:
           cache-dir: ${{ github.workspace }}/.upstream
@@ -123,7 +135,7 @@ jobs:
         run: KERNEL_PYTHON="$(which python)" python -m pytest tests/integration -m "not heavy and not browser" -v
 
   browser:
-    name: Browser smoke test (Chromium)
+    name: Browser smoke test (Chromium, bare kernel)
     needs: build
     runs-on: ubuntu-24.04
     services:
@@ -144,6 +156,9 @@ jobs:
       KERNEL_REQUIRE_BROWSER: '1'
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/apply-lock
+        with:
+          commit: ${{ inputs.commit }}
       - uses: ./.github/actions/setup-odoo
         with:
           cache-dir: ${{ github.workspace }}/.upstream
@@ -162,7 +177,7 @@ jobs:
       - name: Browser tests
         env:
           ODOO_BROWSER_BIN: ${{ steps.chrome.outputs.chrome-path }}
-        run: KERNEL_PYTHON="$(which python)" python -m pytest tests/integration/test_browser.py -v
+        run: KERNEL_PYTHON="$(which python)" python -m pytest tests/integration/test_browser.py -k bare_kernel -v
 
   package:
     name: Distribution artifacts

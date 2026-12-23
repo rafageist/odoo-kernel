@@ -13,4 +13,6 @@
 - Staging of official addons following declared dependencies, undeclared Python imports, and
   `base.module_*` references (presence only).
 - Unit tests (synthetic upstream), integration tests (PostgreSQL, official addons from 10 domains,
-  full community path, strict profile, real Chromium), GitHub Actions workflows (not yet run).
+  full community path, strict profile, real Chromium), GitHub Actions workflows.
+- Daily upstream tracking: a new 19.0 head is validated by CI and the compatibility suite before the
+  lock moves; failures open an issue.

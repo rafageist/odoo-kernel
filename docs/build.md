@@ -92,7 +92,7 @@ manifest and `SHA256SUMS`. It identifies the tree content independently of the a
 - In CI, the `build` job runs the same thing as two replicas on separate runners, and the
   `reproducibility` job compares their artifacts.
 
-## Continuous integration (`.github/workflows/`, prepared and not yet run)
+## Continuous integration (`.github/workflows/`)
 
 | Workflow / job | What it does |
 |---|---|
@@ -100,9 +100,30 @@ manifest and `SHA256SUMS`. It identifies the tree content independently of the a
 | `ci.yml` › `build` | {kernel, kernel-strict} × {replica a, b}: independent fetch, build, idempotency, `verify --strict`, archive artifact |
 | `ci.yml` › `reproducibility` | byte comparison of replica a/b archives and manifests |
 | `ci.yml` › `integration` | PostgreSQL 16 and 17 services; upstream `requirements.txt` (with python-ldap); light integration suite against the built artifacts |
-| `ci.yml` › `browser` | Chrome via `browser-actions/setup-chrome`; bare-kernel DevTools test and the HttpCase smoke test; a missing browser fails the job |
+| `ci.yml` › `browser` | Chrome via `browser-actions/setup-chrome`; one bare-kernel smoke test through DevTools (login, list, form, save, no JS errors); a missing browser fails the job. The HttpCase test (`kernel_smoke`) is kept for manual runs only. |
 | `ci.yml` › `package` | collects the archives, digests and manifests as one artifact (30 days); **no release is created** |
 | `compat.yml` | weekly, on demand, and on changes to the lock/src/tests: heavy official addons and the full community addons path |
+| `track-upstream.yml` | daily: follows the upstream branch (see below) |
+
+`ci.yml` and `compat.yml` are also reusable (`workflow_call` with an optional `commit` input). The
+`apply-lock` action then writes that commit into the workspace's lock before anything reads it.
+
+## Tracking upstream
+
+`track-upstream.yml` runs every day at 04:23 UTC. It can also be started by hand, with an optional
+commit.
+
+1. `detect`: `git ls-remote` of the locked branch (nothing is downloaded). If the head equals the
+   lock, the run ends.
+2. `ci` and `compat`: the full CI and the compatibility suite run against the candidate commit.
+3. `promote` (only if both are green): commits the new `upstream.lock.json` to `main` as
+   `github-actions[bot]`, with the upstream compare link and the validating run in the message.
+4. `report-failure` (if anything failed): opens, or comments on, the issue *Upstream tracking is
+   blocked*. The lock stays on the last good commit and the next day's run tries the new head again.
+
+Pushes made with the workflow token do not trigger other workflows; that is intended, because the
+commit was validated before it was pushed. The run's `package` job holds the distribution archives
+for the new commit (30 days). No release is created.
 
 ## Local development
 

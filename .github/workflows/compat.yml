@@ -5,6 +5,12 @@ on:
   schedule:
     - cron: '17 3 * * 1'
   workflow_dispatch:
+  workflow_call:              # used by track-upstream.yml
+    inputs:
+      commit:
+        type: string
+        required: false
+        default: ''
   push:
     branches: [main]
     paths: ['upstream.lock.json', 'src/**', 'tests/integration/**']
@@ -39,6 +45,9 @@ jobs:
       ODOO_KERNEL_CACHE: ${{ github.workspace }}/.upstream
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/apply-lock
+        with:
+          commit: ${{ inputs.commit }}
       - uses: ./.github/actions/setup-odoo
         with:
           cache-dir: ${{ github.workspace }}/.upstream

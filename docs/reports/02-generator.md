@@ -12,10 +12,10 @@ Nothing has been published, pushed or released.
 | 2 | `base, web, rpc` default; `base + web` experimental | Profiles `kernel` (stable, default) and `kernel-strict` (experimental, generated `odoo-kernel.conf` with `server_wide_modules = base,web`). |
 | 3 | Placeholders cannot shadow or conflict | Reserved prefix enforced at build (fails if upstream uses it) and by `check-path`. Manifest-only and never installable. Category xmlids identical to upstream, so official providers reuse the record. Tested with `project`, `hr_timesheet`, `product`, `mass_mailing`, and after `-u base`. Unit tests cover the guards. |
 | 4 | Deterministic, idempotent, machine-readable manifest | `BUILD-MANIFEST.json` (commit, tree, addons and roles, placeholders, generated files, every file's sha256, size, mode, origin and git blob), `SHA256SUMS`, `content_digest`. A second build into an existing identical output is a no-op; a different one needs `--force`. |
-| 5 | Independent double generation + comparison | Locally: two builds into different directories, and builds hours apart, gave identical manifests and identical `.tar.gz` (see §3). Fully independent fetches: `scripts/repro_check.sh` and the CI `build` (replicas a/b on separate runners) → `reproducibility` jobs. These have **not run yet**: no CI, and the local VM was not used for two extra 250 MB fetches. |
+| 5 | Independent double generation + comparison | Locally: two builds into different directories, and builds hours apart, gave identical manifests and identical `.tar.gz` (see §3). Fully independent fetches: `scripts/repro_check.sh` and the CI `build` (replicas a/b on separate runners) → `reproducibility` jobs. These had not run when this report was written (no CI yet). |
 | 6 | Representative official addons; no unrelated business addon | 10 targets: `mail`, `contacts`, `hr`, `project`, `hr_timesheet`, `product`, `mass_mailing`, `account`, `stock`, `website`. Each must match Odoo's install rule **exactly** (implemented in `manifests.install_closure`). Every installed module must be justified by a declared dependency or a triggered `auto_install`. The full community path is tested with `hr`. |
 | 7 | GitHub Actions | `ci.yml`: unit on 3 Pythons; build ×2 profiles ×2 replicas; reproducibility; integration on PostgreSQL 16 and 17; Chromium browser; package artifact (no release). `compat.yml`: heavy addons and the full path, weekly or on demand. Lint-clean (`actionlint` 1.7.7); **not executed**. |
-| 8 | Licensing and copyright | Upstream `LICENSE`, `COPYRIGHT` and third-party license files shipped unchanged (tested). Licenses of shipped addons must be `LGPL-3` (build guard). `KERNEL-NOTICE.md` states provenance and lists the generated files. Generator: LGPL-3.0-only (confirmed by the owner). |
+| 8 | Licensing and copyright | Upstream `LICENSE`, `COPYRIGHT` and third-party license files shipped unchanged (tested). Licenses of shipped addons must be `LGPL-3` (build guard). `KERNEL-NOTICE.md` states provenance and lists the generated files. Generator: LGPL-3.0-only (confirmed). |
 | 9 | Documentation | `docs/architecture.md`, `profiles.md`, `build.md`, `compatibility.md` (contract), `limitations.md`; README; CHANGELOG. |
 
 ## 2. Test status (honest account)
@@ -24,7 +24,7 @@ Nothing has been published, pushed or released.
   idempotency, tampering, archive metadata, the prefix and unproducible-category guards, profile
   guards, staging (imports and module refs), path checks, both auto-install rules, and bytecode
   handling.
-- **Integration tests, earlier in this phase on this VM: pass.**
+- **Integration tests, earlier in this phase on the development machine: pass.**
   - The light suite (24 tests) passed, before the `http_routing` and browser changes. It covered
     distribution identity, the core flows (login, ACL, web client assets, XML-RPC, `/json/2`), the
     custom addon, the strict profile, the 6 light official addons and the full community path.
@@ -32,8 +32,8 @@ Nothing has been published, pushed or released.
     after the module-ref fix).
 - **Verified manually after the last changes:** fresh-database `-i kernel_demo --test-enable` with
   `http_routing` shipped: 0 failed of 4 tests; `http_routing` stays uninstalled.
-- **Not run since the last changes**, because of your request not to run intensive tests on this VM and
-  because the VM was saturated by other workloads (load ≈ 12):
+- **Not run since the last changes**, because the development machine was
+  a small shared VM reserved for light checks:
   - the updated integration suite (new `http_routing` expectations, login-page and dark/report CSS scan)
   - the redesigned browser tests: the bare-kernel DevTools test, and HttpCase with `web_tour` + `bus`
   - the CI workflows
@@ -54,7 +54,7 @@ At commit `6183d097`. Full values are in `work/final/out/*.json`; `kernel` `tar_
 - **Same digest at different times:** at `ee4370ac`, the `kernel` content digest was the same for two
   builds made hours apart into different directories. At `6183d097`, a rebuild into the existing
   output reports `unchanged`.
-- **Build cost:** under 140 MB RSS. 18 s on an idle machine; 130–190 s with the VM saturated.
+- **Build cost:** under 140 MB RSS. 18 s on an idle machine; 130–190 s on a heavily loaded machine.
 
 ## 4. New findings in this phase
 

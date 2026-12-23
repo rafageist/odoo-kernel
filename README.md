@@ -68,7 +68,8 @@ scripts/test.sh tests/integration -m "not heavy and not browser"
 scripts/repro_check.sh                 # two independent fetches + builds, byte comparison
 ```
 
-CI workflows are in `.github/workflows/` (`ci.yml`, `compat.yml`).
+CI workflows are in `.github/workflows/`: `ci.yml` and `compat.yml`, plus `track-upstream.yml`, which
+moves the lock to each new upstream `19.0` head once it passes both. See [docs/build.md](docs/build.md#tracking-upstream).
 
 ## License
 
