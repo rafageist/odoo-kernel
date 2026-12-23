@@ -86,7 +86,7 @@ def installed_modules(db):
 @pytest.fixture(scope='session')
 def upstream():
     lock = json.loads((ROOT / 'upstream.lock.json').read_text())
-    return GitSource(CACHE, lock['commit'], lock['repository']).ensure()
+    return GitSource(CACHE, lock['commit'], lock['repository'], lock.get('branch')).ensure()
 
 
 def _dist(env, profile, upstream, tmp_path_factory):

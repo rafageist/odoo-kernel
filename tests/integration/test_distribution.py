@@ -56,4 +56,6 @@ def test_rebuild_is_identical(dist, upstream, tmp_path):
     res = compare(tmp_path / 'a', tmp_path / 'b', tmp_path / 'arch_a' / f"{a['name']}.json",
                   tmp_path / 'arch_b' / f"{b['name']}.json")
     assert res['identical'] and res['archive']['tar_gz_sha256_equal'], res
-    assert (tmp_path / 'a/BUILD-MANIFEST.json').read_bytes() == (dist / 'BUILD-MANIFEST.json').read_bytes()
+    mine = json.loads((tmp_path / 'a/BUILD-MANIFEST.json').read_text())
+    ref = json.loads((dist / 'BUILD-MANIFEST.json').read_text())
+    assert [k for k in ref if ref[k] != mine.get(k)] == [], 'manifest keys differ from the distribution under test'

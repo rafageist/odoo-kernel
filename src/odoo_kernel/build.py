@@ -207,7 +207,7 @@ def build_tree(profile: Profile, src: GitSource, dest: Path, *, branch: str | No
         'distribution': {
             'name': f"odoo-kernel-{series}-{profile.name}-{date[:10].replace('-', '')}-{src.commit[:12]}",
             'series': series, 'content_digest': None, 'source_date_epoch': ts},
-        'upstream': {'repository': src.repository, 'branch': branch, 'commit': src.commit,
+        'upstream': {'repository': src.repository, 'branch': branch or src.branch, 'commit': src.commit,
                      'commit_date': date, 'tree': src.tree_id()},
         'profile': profile.as_dict(),
         'addons': [{'name': a.name, 'path': a.path, 'version': a.manifest.get('version'),
