@@ -148,12 +148,15 @@ def test_upgrade_and_rollback(revisions, data_dir, dbs, tmp_path):
     # the upgraded database serves requests; the user created on A can log in
     with odoo_b.serve(db, tmp_path / 'b.log') as url:
         s = Session(url, db)
-        assert s.authenticate('upgrade_user', 'Upgrade-pass-1')['result']['uid'] == ids['user']
-        assert s.call('kernel.demo.item', 'search_count', [('name', '=', 'Upgrade Item')])['result'] == 1
+        r = s.authenticate('upgrade_user', 'Upgrade-pass-1')
+        assert r.get('result', {}).get('uid') == ids['user'], (r, (tmp_path / 'b.log').read_text()[-3000:])
+        r = s.call('kernel.demo.item', 'search_count', [('name', '=', 'Upgrade Item')])
+        assert r.get('result') == 1, r
     assert not log_problems((tmp_path / 'b.log').read_text())
 
     # 4. rollback: previous distribution + backup copy
     assert installed(backup) == before
     assert shell_json(odoo_a, backup, check, 'CHECK') == expected
     with odoo_a.serve(backup, tmp_path / 'a.log') as url:
-        assert Session(url, backup).authenticate('upgrade_user', 'Upgrade-pass-1')['result']['uid'] == ids['user']
+        r = Session(url, backup).authenticate('upgrade_user', 'Upgrade-pass-1')
+        assert r.get('result', {}).get('uid') == ids['user'], (r, (tmp_path / 'a.log').read_text()[-3000:])
