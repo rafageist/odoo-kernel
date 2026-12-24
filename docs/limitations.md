@@ -21,6 +21,18 @@
 - **Archive bytes** depend on the zlib implementation. `tar_sha256` and `content_digest` are the
   canonical identities.
 - **Demo data** is not covered by the tests (`--without-demo`).
+- **Container image:**
+  - `linux/amd64` only.
+  - About 950 MB, because all of Odoo's Python requirements and the CJK fonts are installed.
+  - Not bit-for-bit reproducible: the base image and PyPI packages are resolved at build time. The
+    distribution inside it is reproducible, and each published image is pinned by its digest.
+  - No `rtlcss`, so right-to-left languages get left-to-right stylesheets.
+  - No Chrome, so browser tests (`HttpCase`) cannot run inside the image.
+- **Upgrades** are tested within the 19.0 series only:
+  - between consecutive validated revisions on every tracking run
+  - across about three months of upstream commits on demand
+
+  Series migrations (19.0 to 20.0) are out of scope.
 - **Not covered:** platforms other than Linux; Python versions other than 3.12 for running Odoo
   (the generator itself runs on 3.10+); PostgreSQL versions other than 16, 17 (CI) and 18 (local).
 - **Resolved item:** the SCSS warning (`rgba($color, $alpha)` must be a color) came from
