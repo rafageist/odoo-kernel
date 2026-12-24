@@ -5,6 +5,12 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      upgrade_from:
+        description: 'Baseline upstream commit of the upgrade test (default: previous lock)'
+        type: string
+        required: false
+        default: ''
   workflow_call:              # used by track-upstream.yml to test a candidate upstream commit
     inputs:
       commit:
