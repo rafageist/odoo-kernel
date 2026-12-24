@@ -1,0 +1,53 @@
+# Minimal deployment of odoo-kernel with Docker Compose.
+#
+#   cp .env.example .env      # then set DB_PASSWORD and ODOO_KERNEL_IMAGE (pin a digest)
+#   docker compose up -d db
+#   docker compose run --rm odoo odoo -d odoo -i mail --stop-after-init   # create the database once
+#   docker compose up -d
+#
+# See docs/container.md for configuration, custom addons, backups and upgrades.
+name: odoo-kernel
+
+services:
+  db:
+    image: ${POSTGRES_IMAGE:-postgres:17}
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: odoo
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+      POSTGRES_DB: postgres
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U odoo"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  odoo:
+    image: ${ODOO_KERNEL_IMAGE:?set ODOO_KERNEL_IMAGE in .env}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      HOST: db
+      USER: odoo
+      PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+    # Publish on localhost only and put a TLS reverse proxy in front (see docs/container.md).
+    ports:
+      - "127.0.0.1:${ODOO_PORT:-8069}:8069"
+    volumes:
+      - odoo-data:/var/lib/odoo                 # filestore and sessions
+      - ./addons:/mnt/extra-addons:ro           # your addons and external official addons
+      - ./config/odoo.conf:/etc/odoo/odoo.conf  # configuration (start from config/odoo.conf)
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8069/web/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+volumes:
+  db-data:
+  odoo-data:

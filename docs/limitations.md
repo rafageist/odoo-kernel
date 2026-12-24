@@ -1,6 +1,7 @@
 # Limitations
 
-- **One upstream series and commit tested** (19.0, `6183d097`; integration-tested at `ee4370ac`, see report 02 §8). The generator derives placeholders,
+- **One upstream series** (19.0). Each upstream commit is validated by CI before `upstream.lock.json`
+  moves to it (docs/build.md, *Tracking upstream*). The generator derives placeholders,
   exclusions and checks from the commit. The integration tests pin some expectations, such as the 4
   placeholder categories and the `hr_skills` auto-install, and must be reviewed when the lock moves.
 - **Upstream tests of `base` and `web` are shipped but not supported as a suite.** Several reference

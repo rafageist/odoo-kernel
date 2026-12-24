@@ -1,0 +1,102 @@
+name: image-publish
+
+# Builds and pushes the OCI image of every profile to GHCR, from the verified distribution
+# archives of the calling run (same Dockerfile and cache as image.yml, which tested them).
+# Only the IMMUTABLE tag is pushed here (plus the moving rolling-* tag for rolling builds);
+# stable moving tags (19.0-kernel, latest, ...) are added when a release is published
+# (release-publish.yml). An existing immutable tag is never overwritten.
+on:
+  workflow_call:
+    inputs:
+      mode:
+        description: rolling | release
+        type: string
+        required: true
+      version:
+        description: generator version (release mode)
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    name: Push ${{ matrix.profile }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [kernel, kernel-core, kernel-strict]
+    steps:
+      - uses: actions/checkout@v4
+      - id: ctx
+        uses: ./.github/actions/image-context
+        with:
+          profile: ${{ matrix.profile }}
+      - id: tags
+        env:
+          MODE: ${{ inputs.mode }}
+          VERSION: ${{ inputs.version }}
+          MANIFEST: ${{ steps.ctx.outputs.manifest }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/odoo-kernel"
+          bin/odoo-kernel image-tags "$MANIFEST" --mode "$MODE" --version "$VERSION" --generator-commit "$GITHUB_SHA" > tags.json
+          immutable="$(python3 -c 'import json; print(json.load(open("tags.json"))["immutable"])')"
+          list="$image:$immutable"
+          if [ "$MODE" = rolling ]; then
+            for t in $(python3 -c 'import json; print(" ".join(json.load(open("tags.json"))["moving"]))'); do list="$list,$image:$t"; done
+          fi
+          { echo "image=$image"; echo "immutable=$immutable"; echo "list=$list"; } >> "$GITHUB_OUTPUT"
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Refuse to overwrite an immutable tag
+        env:
+          REF: ${{ steps.tags.outputs.image }}:${{ steps.tags.outputs.immutable }}
+        run: |
+          if docker buildx imagetools inspect "$REF" > /dev/null 2>&1; then
+            echo "::error::$REF already exists; immutable tags are never overwritten"; exit 1
+          fi
+      - uses: docker/setup-buildx-action@v3
+      - id: push
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ runner.temp }}/ctx-${{ matrix.profile }}
+          build-args: DIST_NAME=${{ steps.ctx.outputs.dist }}
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.tags.outputs.list }}
+          labels: |
+            org.opencontainers.image.version=${{ steps.tags.outputs.immutable }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          provenance: mode=max
+          sbom: true
+          cache-from: type=gha,scope=odoo-kernel-image
+      - name: Record the digest
+        env:
+          PROFILE: ${{ matrix.profile }}
+          DIST: ${{ steps.ctx.outputs.dist }}
+          IMAGE: ${{ steps.tags.outputs.image }}
+          IMMUTABLE: ${{ steps.tags.outputs.immutable }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          tags = json.load(open('tags.json'))
+          ref = {'profile': os.environ['PROFILE'], 'distribution': os.environ['DIST'], 'image': os.environ['IMAGE'],
+                 'tag': os.environ['IMMUTABLE'], 'digest': os.environ['DIGEST'], 'moving_tags': tags['moving'],
+                 'pinned': f"{os.environ['IMAGE']}:{os.environ['IMMUTABLE']}@{os.environ['DIGEST']}"}
+          json.dump(ref, open(f"image-{os.environ['PROFILE']}.json", 'w'), indent=1)
+          print(json.dumps(ref, indent=1))
+          PY
+          echo "- \`$(python3 -c "import json; print(json.load(open('image-$PROFILE.json'))['pinned'])")\`" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: image-ref-${{ matrix.profile }}
+          path: image-${{ matrix.profile }}.json

@@ -11,6 +11,10 @@ on:
         type: string
         required: false
         default: ''
+      upgrade_from:           # baseline upstream commit of the upgrade test (default: previous lock)
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -133,7 +137,7 @@ jobs:
           echo "KERNEL_DIST=$(ls -d "$RUNNER_TEMP"/k/*)" >> "$GITHUB_ENV"
           echo "KERNEL_STRICT_DIST=$(ls -d "$RUNNER_TEMP"/s/*)" >> "$GITHUB_ENV"
       - name: Integration tests
-        run: KERNEL_PYTHON="$(which python)" python -m pytest tests/integration -m "not heavy and not browser" -v -ra --timeout 900
+        run: KERNEL_PYTHON="$(which python)" python -m pytest tests/integration -m "not heavy and not browser and not upgrade" -v -ra --timeout 900
 
   browser:
     name: Browser smoke test (Chromium, bare kernel)
@@ -181,9 +185,108 @@ jobs:
           ODOO_BROWSER_BIN: ${{ steps.chrome.outputs.chrome-path }}
         run: KERNEL_PYTHON="$(which python)" python -m pytest tests/integration/test_browser.py -k bare_kernel -v -ra --timeout 900
 
+  upgrade:
+    name: Upgrade from the previous upstream revision
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: odoo
+          POSTGRES_PASSWORD: odoo
+          POSTGRES_DB: postgres
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      PGHOST: localhost
+      PGPORT: '5432'
+      PGUSER: odoo
+      PGPASSWORD: odoo
+      ODOO_KERNEL_CACHE: ${{ github.workspace }}/.upstream
+      KERNEL_UPGRADE_FROM: ${{ inputs.upgrade_from }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0      # the baseline defaults to the previous value of upstream.lock.json
+      - uses: ./.github/actions/apply-lock
+        with:
+          commit: ${{ inputs.commit }}
+      - uses: ./.github/actions/setup-odoo
+        with:
+          cache-dir: ${{ github.workspace }}/.upstream
+      - uses: actions/download-artifact@v4
+        with:
+          name: build-kernel-a
+          path: artifacts
+      - name: Unpack distribution
+        run: |
+          mkdir -p "$RUNNER_TEMP/k" && tar -xzf artifacts/*.tar.gz -C "$RUNNER_TEMP/k"
+          echo "KERNEL_DIST=$(ls -d "$RUNNER_TEMP"/k/*)" >> "$GITHUB_ENV"
+      - name: Upgrade test (users, records, filestore, custom addon, official addons; rollback)
+        run: |
+          [ -n "$KERNEL_UPGRADE_FROM" ] || unset KERNEL_UPGRADE_FROM
+          KERNEL_PYTHON="$(which python)" python -m pytest tests/integration/test_upgrade.py -v -ra -s --timeout 2400
+
+  artifact-install:
+    name: Install from the release archive (clean environment)
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    # Only the archive: no checkout, no generator, no Odoo repository. Same commands as docs/install.md.
+    container: python:3.12-slim-bookworm
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: odoo
+          POSTGRES_PASSWORD: odoo
+          POSTGRES_DB: postgres
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: build-kernel-a
+          path: /srv/download
+      - name: Install (docs/install.md)
+        working-directory: /srv/download
+        run: |
+          set -eux
+          apt-get update
+          apt-get install -y --no-install-recommends build-essential libpq-dev libldap2-dev libsasl2-dev \
+              postgresql-client curl
+          sha256sum -c odoo-kernel-*.tar.gz.sha256
+          tar -xzf odoo-kernel-*.tar.gz -C /opt
+          DIST="$(ls -d /opt/odoo-kernel-*/)"
+          (cd "$DIST" && sha256sum --quiet -c SHA256SUMS)
+          python3 -m venv /opt/odoo-venv
+          /opt/odoo-venv/bin/pip install --no-cache-dir -r "$DIST/requirements.txt"
+          useradd --system --create-home --home-dir /var/lib/odoo odoo
+          printf '[options]\ndb_host = postgres\ndb_user = odoo\ndb_password = odoo\ndata_dir = /var/lib/odoo\n' > /etc/odoo.conf
+          chown odoo /etc/odoo.conf
+          INIT="$(python3 -c "import json,sys; print(','.join(json.load(open(sys.argv[1]))['profile']['init_modules']))" "$DIST/BUILD-MANIFEST.json")"
+          runuser -u odoo -- /opt/odoo-venv/bin/python "$DIST/odoo-bin" -c /etc/odoo.conf -d kernel -i "$INIT" --stop-after-init --without-demo 1
+          echo "DIST=$DIST" >> "$GITHUB_ENV"
+      - name: Run and check
+        run: |
+          set -eux
+          runuser -u odoo -- /opt/odoo-venv/bin/python "$DIST/odoo-bin" -c /etc/odoo.conf -d kernel --db-filter '^kernel$' > /tmp/odoo.log 2>&1 &
+          for i in $(seq 120); do curl -fsS http://127.0.0.1:8069/web/health && break; sleep 1; done
+          curl -fsS http://127.0.0.1:8069/web/login | grep -q 'name="login"'
+          /opt/odoo-venv/bin/python -c "import xmlrpc.client as x; uid = x.ServerProxy('http://127.0.0.1:8069/xmlrpc/2/common').authenticate('kernel', 'admin', 'admin', {}); assert uid == 2, uid"
+          ! grep -E ' (ERROR|CRITICAL) ' /tmp/odoo.log
+      - if: failure()
+        run: tail -200 /tmp/odoo.log || true
+
+  image:
+    name: OCI image
+    needs: build
+    uses: ./.github/workflows/image.yml
+
   package:
     name: Distribution artifacts
-    needs: [reproducibility, integration, browser]
+    needs: [reproducibility, integration, browser, upgrade, artifact-install, image]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4

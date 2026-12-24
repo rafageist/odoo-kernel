@@ -23,9 +23,9 @@ def _lock(args) -> dict:
     return lock
 
 
-def _source(args, commit=None, repository=None):
+def _source(args, commit=None, repository=None, branch=None):
     from .gitsrc import GitSource
-    lock = _lock(args) if commit is None else {'commit': commit, 'repository': repository}
+    lock = _lock(args) if commit is None else {'commit': commit, 'repository': repository, 'branch': branch}
     return GitSource(Path(args.cache), lock['commit'], lock.get('repository'), lock.get('branch')).ensure(), lock
 
 
@@ -54,7 +54,8 @@ def main(argv=None) -> int:
     p.add_argument('dist'); p.add_argument('--offline', action='store_true')
     p.add_argument('--strict', action='store_true', help='also reject __pycache__ bytecode written at runtime')
     p = sub.add_parser('stage', help='stage excluded official addons into an external addons dir')
-    p.add_argument('dist'); p.add_argument('out'); p.add_argument('modules', nargs='*')
+    p.add_argument('dist', help='distribution directory or its BUILD-MANIFEST.json')
+    p.add_argument('out'); p.add_argument('modules', nargs='*')
     p.add_argument('--all', action='store_true', help='all upstream addons/ except the kernel ones')
     p = sub.add_parser('check-path', help='check external addons paths against the compatibility contract')
     p.add_argument('dist'); p.add_argument('paths', nargs='+')
@@ -62,6 +63,10 @@ def main(argv=None) -> int:
     p.add_argument('dist')
     sub.add_parser('survey-imports', help='upstream addons importing addons they do not depend on')
     sub.add_parser('survey-module-refs', help='upstream addons referencing base.module_X of addons they do not depend on')
+    p = sub.add_parser('image-tags', help='OCI image tags of a distribution (docs/versioning.md)')
+    p.add_argument('dist', help='distribution directory or its BUILD-MANIFEST.json')
+    p.add_argument('--mode', choices=['release', 'rolling'], required=True)
+    p.add_argument('--version'); p.add_argument('--generator-commit')
     p = sub.add_parser('compare', help='compare two builds (and their archive descriptors)')
     p.add_argument('a'); p.add_argument('b')
     p.add_argument('--archive-a'); p.add_argument('--archive-b')
@@ -92,7 +97,8 @@ def main(argv=None) -> int:
         problems = verify_integrity(dist, strict=args.strict)
         checked = ['integrity']
         if not args.offline:
-            src, _ = _source(args, meta['upstream']['commit'], meta['upstream']['repository'])
+            src, _ = _source(args, meta['upstream']['commit'], meta['upstream']['repository'],
+                            meta['upstream'].get('branch'))
             problems += verify_upstream(dist, src)
             checked.append('upstream')
         return _print({'dist': str(dist), 'checked': checked, 'files': len(meta['files']),
@@ -100,7 +106,8 @@ def main(argv=None) -> int:
                       ok=not problems)
     if args.cmd == 'stage':
         from .stage import stage
-        src, _ = _source(args, meta['upstream']['commit'], meta['upstream']['repository'])
+        src, _ = _source(args, meta['upstream']['commit'], meta['upstream']['repository'],
+                            meta['upstream'].get('branch'))
         return _print(stage(src, meta, Path(args.out), args.modules, all_addons=args.all))
     if args.cmd == 'check-path':
         from .check import check_paths
@@ -109,7 +116,8 @@ def main(argv=None) -> int:
         return _print(res, ok=res['ok'])
     if args.cmd == 'analyze':
         from .analyze import references
-        src, _ = _source(args, meta['upstream']['commit'], meta['upstream']['repository'])
+        src, _ = _source(args, meta['upstream']['commit'], meta['upstream']['repository'],
+                            meta['upstream'].get('branch'))
         return _print(references(dist, meta, src))
     if args.cmd == 'survey-imports':
         from .analyze import undeclared_imports
@@ -119,6 +127,18 @@ def main(argv=None) -> int:
         from .analyze import undeclared_module_refs
         src, _ = _source(args)
         return _print(undeclared_module_refs(src))
+    if args.cmd == 'image-tags':
+        from .verify import load_manifest
+        from .versioning import image_tags
+        meta = load_manifest(Path(args.dist))
+        try:
+            tags = image_tags(meta['distribution']['name'], args.mode, version=args.version,
+                              generator_commit=args.generator_commit,
+                              default_profile=meta['profile']['name'] == profiles.default().name)
+        except ValueError as e:
+            print(str(e), file=sys.stderr)
+            return 1
+        return _print(tags)
     if args.cmd == 'compare':
         from .compare import compare
         res = compare(Path(args.a), Path(args.b), Path(args.archive_a) if args.archive_a else None,

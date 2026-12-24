@@ -44,7 +44,7 @@ commit is a reviewed change of this file. Nothing ever floats on a branch name.
    - `<name>.BUILD-MANIFEST.json`
 
 Distribution name: `odoo-kernel-<series>-<profile>-<commit date>-<sha12>`, for example
-`odoo-kernel-19.0-kernel-20261223-6183d097e343`.
+`odoo-kernel-19.0-kernel-<YYYYMMDD>-<first 12 hex digits of the commit>`.
 
 ## Build manifest (`BUILD-MANIFEST.json`, schema `odoo-kernel/build-manifest/v1`)
 
@@ -97,13 +97,19 @@ manifest and `SHA256SUMS`. It identifies the tree content independently of the a
 | Workflow / job | What it does |
 |---|---|
 | `ci.yml` › `unit` | offline unit tests on Python 3.10, 3.12, 3.13 |
-| `ci.yml` › `build` | {kernel, kernel-strict} × {replica a, b}: independent fetch, build, idempotency, `verify --strict`, archive artifact |
+| `ci.yml` › `build` | {kernel, kernel-core, kernel-strict} × {replica a, b}: independent fetch, build, idempotency, `verify --strict`, archive artifact |
 | `ci.yml` › `reproducibility` | byte comparison of replica a/b archives and manifests |
 | `ci.yml` › `integration` | PostgreSQL 16 and 17 services; upstream `requirements.txt` (with python-ldap); light integration suite against the built artifacts |
 | `ci.yml` › `browser` | Chrome via `browser-actions/setup-chrome`; one bare-kernel smoke test through DevTools (login, list, form, save, no JS errors); a missing browser fails the job. The HttpCase test (`kernel_smoke`) is kept for manual runs only. |
+| `ci.yml` › `upgrade` | upgrade test from the previous upstream revision (input `upgrade_from`, else the previous value of `upstream.lock.json`): users, records, filestore, chatter, `kernel_demo`, official `contacts`/`project`/`calendar`, `-u all`, then the rollback path |
+| `ci.yml` › `artifact-install` | installs the `kernel` archive in a clean `python:3.12-slim-bookworm` container with only the archive, following [install.md](install.md) |
+| `ci.yml` › `image` (`image.yml`) | builds the image of every profile from its verified archive; content checks for all; full Compose deployment for `kernel` (custom addon, filestore persistence, PDF, backup and restore) |
 | `ci.yml` › `package` | collects the archives, digests and manifests as one artifact (30 days); **no release is created** |
 | `compat.yml` | weekly, on demand, and on changes to the lock/src/tests: heavy official addons and the full community addons path |
 | `track-upstream.yml` | daily: follows the upstream branch (see below) |
+| `release.yml` | on a `v<version>` tag: validation, assets, images (immutable tags), **draft** release; manual dry run ([release.md](release.md)) |
+| `release-publish.yml` | when a release is published: verifies assets and digests, sets the stable moving tags |
+| `image-publish.yml` | reusable: pushes images (rolling or release tags) with SBOM and provenance |
 
 `ci.yml` and `compat.yml` are also reusable (`workflow_call` with an optional `commit` input). The
 `apply-lock` action then writes that commit into the workspace's lock before anything reads it.
@@ -115,7 +121,8 @@ commit.
 
 1. `detect`: `git ls-remote` of the locked branch (nothing is downloaded). If the head equals the
    lock, the run ends.
-2. `ci` and `compat`: the full CI and the compatibility suite run against the candidate commit.
+2. `ci` and `compat`: the full CI and the compatibility suite run against the candidate commit;
+   the upgrade test upgrades a database from the locked commit to the candidate.
 3. `promote` (only if both are green): commits the new `upstream.lock.json` to `main` as
    `github-actions[bot]`, with the upstream compare link and the validating run in the message.
 4. `report-failure` (if anything failed): opens, or comments on, the issue *Upstream tracking is

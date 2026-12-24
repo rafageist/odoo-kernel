@@ -59,7 +59,7 @@ An external path therefore **wins** over `web`, `rpc`, `http_routing` and the pl
    is copied so its module record exists, but its own dependencies are not followed and it is not
    installed.
 
-Upstream addons with undeclared Python imports (survey of commit `ee4370ac`; unchanged at `6183d097`, which touches no Python or manifest):
+Upstream addons with undeclared Python imports (survey at the start of the 19.0 tracking; regenerate it for the locked commit with the commands below):
 
 | Addon | Imports, not declared |
 |---|---|

@@ -2,9 +2,12 @@
 
 A deterministic generator of **minimal, unmodified Odoo Community distributions**: the Odoo framework
 plus a small set of technical addons, taken byte for byte from one exact upstream commit, with every
-other addon physically absent.
+other addon physically absent. Distributions are published as source archives and as OCI images.
 
-> Status: 0.1.0, unreleased. Upstream pinned to odoo/odoo `19.0` @ `6183d097` (see `upstream.lock.json`).
+- **Upstream revision:** [`upstream.lock.json`](upstream.lock.json) is the single source of truth: the
+  Odoo series and the exact commit. A daily workflow moves it to each new upstream head once that head
+  passes the full validation. Every archive and image records its commit in `BUILD-MANIFEST.json`.
+- **Status:** generator 0.1.0, not yet released.
 
 ## Profiles
 
@@ -17,65 +20,67 @@ other addon physically absent.
 All profiles also ship `http_routing` (not installed) and four generated, never-installable category
 placeholders. Details: [docs/profiles.md](docs/profiles.md).
 
-## Quick start
+## Deploy
+
+| You want to | Read |
+|---|---|
+| Run the container image (recommended) | [docs/container.md](docs/container.md) |
+| Install from the source archive | [docs/install.md](docs/install.md) |
+| Back up, upgrade, roll back, recover | [docs/operations.md](docs/operations.md) |
+| Add official Odoo addons that the kernel leaves out | [docs/external-addons.md](docs/external-addons.md) |
+| Develop your own addons | [docs/addon-development.md](docs/addon-development.md) |
+| Understand versions, tags and digests | [docs/versioning.md](docs/versioning.md) |
+| Review security and licensing | [docs/security.md](docs/security.md) |
+
+Quick look with Docker Compose (see [docs/container.md](docs/container.md) for a real deployment):
 
 ```
-bin/odoo-kernel fetch                                      # locked upstream commit into work/upstream
-bin/odoo-kernel build --out dist/kernel --archive-dir dist/out
-bin/odoo-kernel verify dist/kernel                         # integrity + byte identity with upstream
-python dist/kernel/odoo-bin -d mydb -i mail                # needs Odoo's Python requirements
+curl -fsSLO https://github.com/rafageist/odoo-kernel/releases/download/v<version>/odoo-kernel-compose-<version>.tar.gz
+tar -xzf odoo-kernel-compose-<version>.tar.gz && cd odoo-kernel-compose-<version>
+cp .env.example .env            # set ODOO_KERNEL_IMAGE (pinned by digest) and DB_PASSWORD
+docker compose up -d db
+docker compose run --rm odoo odoo -d odoo -i mail --stop-after-init
+docker compose up -d
 ```
 
-To add an official addon that the kernel leaves out, take it from the same commit:
-
-```
-bin/odoo-kernel stage dist/kernel ext-addons project        # project + dependencies (declared and implicit)
-bin/odoo-kernel check-path dist/kernel ext-addons           # compatibility contract
-python dist/kernel/odoo-bin --addons-path ext-addons -d mydb -i project
-```
-
-## What you get
+## What a distribution guarantees
 
 - **Verbatim upstream.** `BUILD-MANIFEST.json` lists every file with its sha256, its origin and, for
-  upstream files, its git blob id. `verify` re-checks them against the commit.
-- **Few generated files, all declared:** `KERNEL-NOTICE.md`, `odoo-kernel.conf`, the category
-  placeholders, `BUILD-MANIFEST.json` and `SHA256SUMS`.
-- **Deterministic, idempotent builds and archives:** same commit, profile and generator version give
-  the same bytes.
+  upstream files, its git blob id. Only a few files are generated, and all are declared:
+  `KERNEL-NOTICE.md`, `odoo-kernel.conf`, the category placeholders, `BUILD-MANIFEST.json` and
+  `SHA256SUMS`.
+- **Deterministic and reproducible.** The same commit, profile and generator version give the same
+  bytes; CI builds every archive twice on separate machines and compares them.
+- **Validated before release.** Each upstream revision is checked by:
+  - integration tests on PostgreSQL 16 and 17
+  - an upgrade test from the previous revision, with real data and the rollback path
+  - official addons from 10 domains
+  - installation from the archive in a clean environment
+  - a Compose deployment of the image
 - **Upstream notices kept:** `LICENSE`, `COPYRIGHT` and third-party license files are unchanged.
 
-Sizes at `6183d097`:
+For orientation, a `kernel` distribution is about 260 MB (5,500 files, about 52 MB compressed),
+against 1.1 GB for the full upstream tree.
 
-| | Upstream tree | `kernel` | `kernel-core` |
-|---|---:|---:|---:|
-| Size | 1.13 GB | 258 MB | 198 MB |
-| Files | 49,123 | 5,552 | 3,346 |
-| `.tar.gz` | | 52.3 MB | 42.9 MB |
-
-## Documentation
-
-- [Architecture](docs/architecture.md)
-- [Profiles](docs/profiles.md)
-- [Build process, manifest, reproducibility, CI](docs/build.md)
-- [Addon compatibility contract](docs/compatibility.md)
-- [Limitations](docs/limitations.md)
-- Reports: [01 feasibility](docs/reports/01-feasibility.md), [02 generator](docs/reports/02-generator.md)
-
-## Development
+## Generator
 
 ```
-scripts/test.sh                        # offline unit tests (synthetic upstream repo, seconds)
-scripts/bootstrap.sh                   # work/venv (Python 3.12), private PostgreSQL, upstream cache
-scripts/test.sh tests/integration -m "not heavy and not browser"
-scripts/repro_check.sh                 # two independent fetches + builds, byte comparison
+bin/odoo-kernel fetch                                      # commit of upstream.lock.json into work/upstream
+bin/odoo-kernel build --out dist/kernel --archive-dir dist/out
+bin/odoo-kernel verify dist/kernel                         # integrity + byte identity with upstream
 ```
 
-CI workflows are in `.github/workflows/`: `ci.yml` and `compat.yml`, plus `track-upstream.yml`, which
-moves the lock to each new upstream `19.0` head once it passes both. See [docs/build.md](docs/build.md#tracking-upstream).
+- [Architecture](docs/architecture.md), [profiles](docs/profiles.md), [build process and CI](docs/build.md)
+- [Addon compatibility contract](docs/compatibility.md), [limitations](docs/limitations.md)
+- [Release process](docs/release.md)
+- Reports: [01 feasibility](docs/reports/01-feasibility.md), [02 generator](docs/reports/02-generator.md),
+  [03 release readiness](docs/reports/03-release-readiness.md)
+
+Development: `scripts/test.sh` runs the offline unit tests. Integration, upgrade, container and
+compatibility suites run in GitHub Actions (`.github/workflows/`).
 
 ## License
 
-The generator is licensed under LGPL-3.0-only (see `LICENSE`). Generated distributions contain Odoo,
-which is copyright Odoo S.A. and contributors and published under LGPL-3; its own `LICENSE` and
-`COPYRIGHT` files are included unchanged in every distribution. This project is not affiliated with
-Odoo S.A.
+The generator is licensed under LGPL-3.0-only (see `LICENSE`). Generated distributions and images
+contain Odoo, which is copyright Odoo S.A. and contributors and published under LGPL-3; its own
+`LICENSE` and `COPYRIGHT` files are included unchanged. This project is not affiliated with Odoo S.A.

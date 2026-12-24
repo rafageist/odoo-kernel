@@ -1,0 +1,47 @@
+name: release-publish
+
+# Runs when a maintainer publishes a (draft) release. Checks the release assets against their
+# SHA256SUMS, checks that every image digest in images.json exists, then points the stable moving
+# tags (<version>-<series>-<profile>, <series>-<profile>, and for the default profile <series> and
+# latest) at those digests. No image is rebuilt.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  moving-tags:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download and verify the release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          mkdir rel && cd rel
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY"
+          sha256sum -c SHA256SUMS
+          test -s images.json
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/setup-buildx-action@v3
+      - name: Point the moving tags at the released digests
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' > retag.sh
+          import json, shlex
+          for i in json.load(open('rel/images.json')):
+              src = f"{i['image']}@{i['digest']}"
+              print(f'docker buildx imagetools inspect {shlex.quote(src)} > /dev/null')
+              tags = ' '.join(f"-t {shlex.quote(i['image'] + ':' + t)}" for t in i['moving_tags'])
+              print(f'docker buildx imagetools create {tags} {shlex.quote(src)}')
+          PY
+          cat retag.sh
+          bash -euo pipefail retag.sh

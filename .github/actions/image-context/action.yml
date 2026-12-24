@@ -1,0 +1,33 @@
+name: Image build context
+description: Build context for one profile = container/ + the distribution archive (and its .sha256) produced by the build job.
+inputs:
+  profile:
+    description: kernel profile
+    required: true
+outputs:
+  dist:
+    description: distribution id
+    value: ${{ steps.ctx.outputs.dist }}
+  manifest:
+    description: path of the distribution's BUILD-MANIFEST.json
+    value: ${{ steps.ctx.outputs.manifest }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@v4
+      with:
+        name: build-${{ inputs.profile }}-a
+        path: ${{ runner.temp }}/art-${{ inputs.profile }}
+    - id: ctx
+      shell: bash
+      env:
+        ART: ${{ runner.temp }}/art-${{ inputs.profile }}
+        CTX: ${{ runner.temp }}/ctx-${{ inputs.profile }}
+      run: |
+        set -euo pipefail
+        mkdir -p "$CTX"
+        cp container/Dockerfile container/entrypoint.sh container/odoo.conf container/odoo.sh container/wait-for-postgres.py "$CTX/"
+        cp "$ART"/*.tar.gz "$ART"/*.tar.gz.sha256 "$CTX/"
+        dist="$(basename "$ART"/*.tar.gz .tar.gz)"
+        (cd "$CTX" && sha256sum -c "$dist.tar.gz.sha256")
+        { echo "dist=$dist"; echo "manifest=$ART/$dist.BUILD-MANIFEST.json"; echo "context=$CTX"; } >> "$GITHUB_OUTPUT"

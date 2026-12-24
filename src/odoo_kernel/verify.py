@@ -12,7 +12,9 @@ from .gitsrc import GitSource
 
 
 def load_manifest(dist: Path) -> dict:
-    return json.loads((dist / MANIFEST_FILE).read_text())
+    """From a distribution directory, or directly from a BUILD-MANIFEST.json file (a release asset)."""
+    dist = Path(dist)
+    return json.loads((dist if dist.is_file() else dist / MANIFEST_FILE).read_text())
 
 
 def is_runtime_artifact(rel: str) -> bool:

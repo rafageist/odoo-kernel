@@ -17,5 +17,14 @@
   `base.module_*` references (presence only).
 - Unit tests (synthetic upstream), integration tests (PostgreSQL, official addons from 10 domains,
   full community path, strict profile, real Chromium), GitHub Actions workflows.
+- Release engineering: OCI image built only from the verified archive (GHCR, Odoo container
+  conventions), Compose example, versioning scheme and image tags (`odoo-kernel image-tags`),
+  release workflow with draft releases, deterministic assets, `SHA256SUMS`, `images.json`.
+- Upgrade test between two upstream revisions with an existing database, and the rollback path;
+  run on every candidate revision by the upstream tracking.
+- Installation from the release archive validated in a clean environment.
+- Documentation for operators: container, installation, operations (backup, upgrade, rollback,
+  recovery), external addons, addon development, versioning, security.
+- `stage` and `check-path` accept a `BUILD-MANIFEST.json` file instead of a distribution directory.
 - Daily upstream tracking: a new 19.0 head is validated by CI and the compatibility suite before the
   lock moves; failures open an issue.
