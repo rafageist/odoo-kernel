@@ -149,8 +149,11 @@ Defects found and fixed during this phase:
 
 **A. Before tagging (maintainer):**
 1. This report is reviewed and accepted.
-2. Private vulnerability reporting is enabled on the repository (referenced by `SECURITY.md`).
-3. A decision is made on `PUBLISH_ROLLING_IMAGES` (rolling images on or off).
+2. Private vulnerability reporting is enabled on the repository (referenced by `SECURITY.md`). Done
+   on 2026-12-24.
+3. A decision is made on `PUBLISH_ROLLING_IMAGES` (rolling images on or off). Decided on 2026-12-24:
+   on. The first rolling push happens on the first tracking run that moves the lock, and it is the
+   first real execution of the GHCR push path.
 4. `CHANGELOG.md` has a dated `## 0.1.0 (YYYY-MM-DD)` entry; the release workflow refuses otherwise.
 5. A release dry run on the final `main` commit is green.
 
