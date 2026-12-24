@@ -1,8 +1,18 @@
 # Report 03: release readiness of v0.1.0
 
-Status: **ready for review; not released.** No tag has been pushed, no image has been published and no
-GitHub release (not even a draft) exists. The release is cut only after this report has been reviewed
-([release.md](../release.md)).
+Status: **released on 2026-12-24** after review: tag `v0.1.0`, GitHub release
+`github.com/rafageist/odoo-kernel/releases/tag/v0.1.0`.
+- The tag run (release run 51619622502) passed validation, the compatibility suite, the image pushes
+  and the draft creation.
+- Publishing set the moving tags (release-publish run 51621222195).
+- Image digests (also in the release's `images.json`):
+  - `kernel`: `sha256:788bc943…180f6a00`
+  - `kernel-core`: `sha256:d555c96f…d1773361`
+  - `kernel-strict`: `sha256:77e00542…1307dcaa6`
+- Anonymous pulls by tag and by digest return the same digests. The GHCR package is public.
+
+The rest of this report is the state at review time; §6 A–C are met, and D is the pending
+independent validation.
 
 Scope of this phase: stabilization, distribution and lifecycle validation. The profiles and the
 architecture are unchanged; Odoo is not modified.
