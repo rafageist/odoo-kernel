@@ -154,7 +154,8 @@ Defects found and fixed during this phase:
 3. A decision is made on `PUBLISH_ROLLING_IMAGES` (rolling images on or off). Decided on 2026-12-24:
    on. The first rolling push happens on the first tracking run that moves the lock, and it is the
    first real execution of the GHCR push path.
-4. `CHANGELOG.md` has a dated `## 0.1.0 (YYYY-MM-DD)` entry; the release workflow refuses otherwise.
+4. `CHANGELOG.md` has a dated `## 0.1.0 (YYYY-MM-DD)` entry; the release workflow refuses otherwise. Done:
+   dated 2026-12-24.
 5. A release dry run on the final `main` commit is green.
 
 **B. Release workflow (automatic, all must pass, or no draft exists):**

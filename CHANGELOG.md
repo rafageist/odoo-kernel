@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-12-24)
 
 - Generator package `odoo_kernel` (standard library only) and the `odoo-kernel` CLI: fetch, build,
   verify, compare, stage, check-path, analyze, survey-imports, survey-module-refs, profiles.
