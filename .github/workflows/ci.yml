@@ -26,8 +26,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}-${{ inputs.commit }}
-  cancel-in-progress: true
+  # github.workflow is the CALLING workflow when ci.yml is reused (release, track-upstream), so a
+  # release validation never shares a group with a push run; only push/PR runs cancel older ones.
+  group: ci-${{ github.workflow }}-${{ github.ref }}-${{ inputs.commit }}-${{ inputs.upgrade_from }}
+  cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
 
 jobs:
   unit:
