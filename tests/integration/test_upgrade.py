@@ -31,7 +31,8 @@ POPULATE = r'''
 import base64, json
 partner = env['res.partner'].create({'name': 'Upgrade Partner', 'email': 'partner@example.com'})
 user = env['res.users'].create({'name': 'Upgrade User', 'login': 'upgrade_user', 'password': 'Upgrade-pass-1',
-                                'group_ids': [(6, 0, [env.ref('base.group_user').id])]})
+                                'group_ids': [(6, 0, [env.ref('base.group_user').id,
+                                                             env.ref('kernel_demo.group_kernel_demo_user').id])]})
 item = env['kernel.demo.item'].create({'name': 'Upgrade Item', 'quantity': 21, 'partner_id': partner.id,
                                        'notes': '<p>rich <b>text</b></p>'})
 project = env['project.project'].create({'name': 'Upgrade Project'})
