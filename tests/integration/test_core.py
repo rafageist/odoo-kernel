@@ -136,10 +136,10 @@ def test_permissions(server, db):
     assert 'result' in user2.call('ir.config_parameter', 'search_read', [], fields=['key'])
 
 
-def test_external_api_xmlrpc(server, db):
+def test_external_api_xmlrpc(server, db, manifest):
     url, _ = server
     common = xmlrpc.client.ServerProxy(url + '/xmlrpc/2/common')
-    assert common.version()['server_serie'] == '19.0'
+    assert common.version()['server_serie'] == manifest['upstream']['branch']
     uid = common.authenticate(db, 'admin', 'admin', {})
     models = xmlrpc.client.ServerProxy(url + '/xmlrpc/2/object')
     assert models.execute_kw(db, uid, 'admin', 'res.users', 'search_count', [[]]) >= 1

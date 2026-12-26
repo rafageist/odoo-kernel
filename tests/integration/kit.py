@@ -34,7 +34,10 @@ ALLOWED_WARNINGS = (
     'odoo.http: Access Denied',                       # wrong-password test
     'cannot be called remotely',                      # private-method test
     'You are not allowed to',                         # ACL tests
-    'endpoints are deprecated in Odoo 19',            # xmlrpc test (upstream deprecation notice)
+    'endpoints are deprecated in Odoo',               # xmlrpc test (upstream deprecation notice)
+    # 20.0: mail imports the optional markdown2 and warns when it is missing; upstream lists it neither in
+    # requirements.txt nor in debian/control, so a distribution installed from them always logs this
+    'markdown2 is not installed, markdown will not be rendered',
     'Invalid apikey',                                 # json2 bad-key test
 )
 
@@ -115,6 +118,11 @@ def manifest(dist):
 def kernel(manifest):
     """Addons the profile installs on a fresh database."""
     return set(manifest['profile']['addons'])
+
+
+def series(manifest):
+    """Odoo series of a distribution (its upstream branch, e.g. '20.0')."""
+    return manifest['upstream']['branch']
 
 
 def init_modules(dist):

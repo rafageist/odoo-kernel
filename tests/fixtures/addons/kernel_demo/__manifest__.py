@@ -1,7 +1,7 @@
 {
     'name': 'Kernel Demo',
     'summary': 'Custom addon used to prove the extracted distribution can host applications',
-    'version': '19.0.1.0.0',
+    'version': '1.0.0',       # no series prefix: Odoo prefixes its own, so it loads on every series
     'category': 'Hidden',
     'depends': ['base', 'web'],
     'data': [

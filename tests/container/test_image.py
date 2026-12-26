@@ -95,12 +95,12 @@ def test_image_contents():
     p = run('--entrypoint', 'sh', IMAGE, '-c',
             'id -u && cd /opt/odoo-kernel && sha256sum --quiet -c SHA256SUMS && echo VERIFIED')
     assert p.returncode == 0 and p.stdout.split()[0] == '101' and 'VERIFIED' in p.stdout, p.stdout + p.stderr
-    p = run(IMAGE, 'odoo', '--version')
-    assert p.returncode == 0 and '19.0' in p.stdout, p.stdout + p.stderr
     p = run('--entrypoint', 'wkhtmltopdf', IMAGE, '--version')
     assert p.returncode == 0 and '0.12.6' in p.stdout and 'patched qt' in p.stdout, p.stdout + p.stderr
     p = run('--entrypoint', 'cat', IMAGE, '/opt/odoo-kernel/BUILD-MANIFEST.json')
     meta = json.loads(p.stdout)
+    p = run(IMAGE, 'odoo', '--version')
+    assert p.returncode == 0 and f"Odoo Server {meta['upstream']['branch']}" in p.stdout, p.stdout + p.stderr
     labels = json.loads(subprocess.run(['docker', 'image', 'inspect', IMAGE, '--format', '{{json .Config.Labels}}'],
                                        capture_output=True, text=True, check=True).stdout)
     assert labels['io.github.odoo-kernel.distribution'] == meta['distribution']['name']

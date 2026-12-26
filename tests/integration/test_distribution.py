@@ -25,7 +25,8 @@ def test_minimal_inventory(dist, manifest):
     assert roles == {**{a: 'installed' for a in prof['addons']}, **{a: 'support' for a in prof['support_addons']}}
     assert {p['category'] for p in manifest['placeholders']} == {
         'Services/Timesheets', 'Services/Project', 'Sales/Sales', 'Marketing/Email Marketing'}
-    assert len(manifest['excluded']['excluded_framework_entries']) == 24     # 23 odoo/addons/test_* + .gitkeep
+    framework = manifest['excluded']['excluded_framework_entries']   # odoo/addons/test_* and .gitkeep only
+    assert framework and all(e.rsplit('/', 1)[-1].startswith('test_') or e.endswith('.gitkeep') for e in framework), framework
     for d in ('doc', 'debian', 'addons/sale', 'addons/account', 'addons/portal'):
         assert not (dist / d).exists()
 
@@ -42,12 +43,22 @@ def test_upstream_notices_preserved(dist, manifest, upstream):
     assert any('LICENSE' in f['path'] and f['path'].startswith('addons/web/static/lib/') for f in manifest['files'])
 
 
+# Non-test hits of excluded addon names that are not dependencies (by file; line numbers move upstream):
+# - account: a docstring example in base/models/ir_ui_view.py
+# - im_livechat (20.0): asset bundles named im_livechat.* that mail itself defines in its manifest
+# - website (20.0): the 'website' model, which base itself defines
+KNOWN_NAME_HITS = {
+    '19.0': {'account': ['base/models/ir_ui_view.py']},
+    '20.0': {'account': ['base/models/ir_ui_view.py'], 'im_livechat': ['mail/__manifest__.py'],
+             'website': ['base/models/website.py']},
+}
+
+
 def test_no_references_to_excluded_addons(dist, manifest, upstream):
     refs = references(dist, manifest, upstream)
     non_test = {t: [x for v in k.values() for x in v if '[test]' not in x] for t, k in refs.items()}
-    non_test = {t: v for t, v in non_test.items() if v}
-    # the only non-test hit is a docstring example in base/models/ir_ui_view.py
-    assert non_test == {'account': ['base/models/ir_ui_view.py:1429']}, non_test
+    non_test = {t: sorted({x.rsplit(':', 1)[0] for x in v}) for t, v in non_test.items() if v}
+    assert non_test == KNOWN_NAME_HITS[manifest['upstream']['branch']], non_test
 
 
 def test_rebuild_is_identical(dist, upstream, tmp_path):
