@@ -6,6 +6,16 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
+      commit:
+        description: 'Upstream commit to test instead of the locked one'
+        type: string
+        required: false
+        default: ''
+      branch:
+        description: 'Upstream branch of that commit (default: the locked branch)'
+        type: string
+        required: false
+        default: ''
       upgrade_from:
         description: 'Baseline upstream commit of the upgrade test (default: previous lock)'
         type: string
@@ -14,6 +24,10 @@ on:
   workflow_call:              # used by track-upstream.yml to test a candidate upstream commit
     inputs:
       commit:
+        type: string
+        required: false
+        default: ''
+      branch:
         type: string
         required: false
         default: ''
@@ -62,6 +76,7 @@ jobs:
       - uses: ./.github/actions/apply-lock
         with:
           commit: ${{ inputs.commit }}
+          branch: ${{ inputs.branch }}
       - name: Fetch the locked upstream commit (no cache, independent per replica)
         run: bin/odoo-kernel --cache "$RUNNER_TEMP/upstream" fetch
       - name: Build
@@ -130,6 +145,7 @@ jobs:
       - uses: ./.github/actions/apply-lock
         with:
           commit: ${{ inputs.commit }}
+          branch: ${{ inputs.branch }}
       - uses: ./.github/actions/setup-odoo
         with:
           cache-dir: ${{ github.workspace }}/.upstream
@@ -173,6 +189,7 @@ jobs:
       - uses: ./.github/actions/apply-lock
         with:
           commit: ${{ inputs.commit }}
+          branch: ${{ inputs.branch }}
       - uses: ./.github/actions/setup-odoo
         with:
           cache-dir: ${{ github.workspace }}/.upstream
@@ -221,6 +238,7 @@ jobs:
       - uses: ./.github/actions/apply-lock
         with:
           commit: ${{ inputs.commit }}
+          branch: ${{ inputs.branch }}
       - uses: ./.github/actions/setup-odoo
         with:
           cache-dir: ${{ github.workspace }}/.upstream

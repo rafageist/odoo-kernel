@@ -5,6 +5,10 @@ inputs:
     description: Full 40-character upstream commit id; empty keeps the committed lock
     required: false
     default: ''
+  branch:
+    description: Upstream branch of that commit; empty keeps the locked branch
+    required: false
+    default: ''
 runs:
   using: composite
   steps:
@@ -12,6 +16,7 @@ runs:
       shell: bash
       env:
         COMMIT: ${{ inputs.commit }}
+        BRANCH: ${{ inputs.branch }}
       run: |
         python3 - <<'PY'
         import json, os, re
@@ -20,6 +25,9 @@ runs:
         lock = json.load(open('upstream.lock.json'))
         print(f"upstream override: {lock['commit']} -> {commit}")
         lock['commit'] = commit
+        if os.environ['BRANCH']:
+            assert re.fullmatch(r'[0-9]+\.[0-9]+|master', os.environ['BRANCH']), os.environ['BRANCH']
+            lock['branch'] = os.environ['BRANCH']
         with open('upstream.lock.json', 'w') as f:
             json.dump(lock, f, indent=2)
             f.write('\n')
