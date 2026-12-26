@@ -1,0 +1,3 @@
+id,name,model_id,group_id/id,operation,domain
+access_kernel_demo_item_user,kernel.demo.item user: own items,kernel.demo.item,group_kernel_demo_user,cru,"[('owner_id', '=', user.id)]"
+access_kernel_demo_item_manager,kernel.demo.item manager: all items,kernel.demo.item,group_kernel_demo_manager,crud,

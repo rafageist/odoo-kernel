@@ -74,7 +74,10 @@ def project(tmp_path_factory):
         shutil.copy(ROOT / 'container' / f, d / f)
     shutil.copytree(ROOT / 'container' / 'config', d / 'config')
     shutil.copytree(ROOT / 'container' / 'addons', d / 'addons')
-    shutil.copytree(ROOT / 'tests' / 'fixtures' / 'addons' / 'kernel_demo', d / 'addons' / 'kernel_demo')
+    series = json.loads(subprocess.run(['docker', 'image', 'inspect', IMAGE, '--format', '{{json .Config.Labels}}'],
+                                       capture_output=True, text=True, check=True).stdout
+                        )['io.github.odoo-kernel.distribution'].split('-')[2]     # odoo-kernel-<series>-...
+    shutil.copytree(ROOT / 'tests' / 'fixtures' / f'addons-{series}' / 'kernel_demo', d / 'addons' / 'kernel_demo')
     conf = d / 'config' / 'odoo.conf'
     conf.write_text(conf.read_text().replace('admin_passwd = CHANGE-ME', f'admin_passwd = {ADMIN_PASSWD}'))
     conf.chmod(0o666)                       # uid 101 in the container may rewrite it (documented)

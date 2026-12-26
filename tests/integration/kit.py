@@ -5,6 +5,7 @@ Environment:
   KERNEL_DIST / KERNEL_STRICT_DIST  prebuilt distributions to test (default: built for the session)
   KERNEL_PYTHON                     interpreter with Odoo's requirements (default: work/venv)
   ODOO_KERNEL_CACHE                 git cache with the upstream commit (default: work/upstream)
+  ODOO_KERNEL_LOCK                  upstream lock of the series under test (default: upstream.lock.json)
 """
 import contextlib
 import json
@@ -28,7 +29,11 @@ ROOT = Path(__file__).resolve().parents[2]
 WORK = ROOT / 'work'
 PY = os.environ.get('KERNEL_PYTHON', str(WORK / 'venv' / 'bin' / 'python'))
 CACHE = Path(os.environ.get('ODOO_KERNEL_CACHE', WORK / 'upstream'))
-FIXTURE_ADDONS = ROOT / 'tests' / 'fixtures' / 'addons'
+LOCK = Path(os.environ.get('ODOO_KERNEL_LOCK', ROOT / 'upstream.lock.json'))
+SERIES = json.loads(LOCK.read_text())['branch']          # Odoo series under test, e.g. '20.0'
+# Fixture addons: series-independent ones, plus those written for the series under test (like real custom
+# addons, kernel_demo is maintained per series: Odoo 20 replaced ir.model.access and ir.rule with ir.access)
+FIXTURE_ADDONS = f"{ROOT / 'tests' / 'fixtures' / 'addons'},{ROOT / 'tests' / 'fixtures' / f'addons-{SERIES}'}"
 LOG_LINE = re.compile(r'^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d+ \d+ (DEBUG|INFO|WARNING|ERROR|CRITICAL) ')
 ALLOWED_WARNINGS = (
     'odoo.http: Access Denied',                       # wrong-password test
