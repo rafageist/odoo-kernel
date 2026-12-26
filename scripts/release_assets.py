@@ -26,7 +26,7 @@ sys.path.insert(0, str(ROOT / 'src'))
 
 from odoo_kernel.archive import write_archive  # noqa: E402
 from odoo_kernel.locks import _key as series_key  # noqa: E402
-from odoo_kernel.versioning import SEMVER, image_tags, parse_distribution  # noqa: E402
+from odoo_kernel.versioning import SEMVER, image_tags, parse_distribution, release_name  # noqa: E402
 
 COMPOSE_FILES = ['compose.yaml', '.env.example', 'config/odoo.conf', 'addons/README.md']
 PROFILE_ORDER = ['kernel', 'kernel-core', 'kernel-strict']
@@ -65,8 +65,12 @@ def main() -> int:
         want = (src / f'{name}.tar.gz.sha256').read_text().split()[0]
         if sha256(tgz) != want:
             sys.exit(f'checksum mismatch: {tgz.name}')
-        for suffix in ('.tar.gz', '.tar.gz.sha256', '.json', '.BUILD-MANIFEST.json'):
-            shutil.copy2(src / f'{name}{suffix}', out / f'{name}{suffix}')
+        # release assets carry the generator version after the series; the archive is unchanged
+        # (its top directory is still the distribution id)
+        rel = release_name(name, a.version)
+        for suffix in ('.tar.gz', '.json', '.BUILD-MANIFEST.json'):
+            shutil.copy2(src / f'{name}{suffix}', out / f'{rel}{suffix}')
+        (out / f'{rel}.tar.gz.sha256').write_text(f'{want}  {rel}.tar.gz\n')
         manifests.setdefault(meta['distribution']['series'], {})[meta['profile']['name']] = meta
     if not manifests:
         sys.exit(f'no distribution in {src}')
@@ -121,11 +125,11 @@ def notes(version: str, manifests: dict, images: list) -> str:
         lines += [f'## Odoo {series}', '',
                   f"Upstream commit [`{up['commit']}`]({up['repository'].removesuffix('.git')}/commit/{up['commit']}) "
                   f"({up['commit_date']}).", '',
-                  '| Profile | Status | Distribution | Create a database with | Installed addons |',
+                  '| Profile | Status | Archive | Create a database with | Installed addons |',
                   '|---|---|---|---|---|']
         for p in PROFILE_ORDER:
             m = by_profile[p]
-            lines.append(f"| `{p}` | {m['profile']['status']} | `{m['distribution']['name']}` | "
+            lines.append(f"| `{p}` | {m['profile']['status']} | `{release_name(m['distribution']['name'], version)}.tar.gz` | "
                          f"`-i {','.join(m['profile']['init_modules'])}` | {', '.join(m['profile']['addons'])} |")
         lines.append('')
     lines += ['## Container images', '']
@@ -141,6 +145,8 @@ def notes(version: str, manifests: dict, images: list) -> str:
                 t = image_tags(by_profile[p]['distribution']['name'], 'release', version=version,
                                default_profile=p == 'kernel', newest_series=series == newest)
                 lines.append(f"- `{series}` `{p}`: `{t['immutable']}` (moving: {', '.join(t['moving'])})")
+    lines += ['', 'Each archive unpacks into a directory named after its distribution id '
+              '(`odoo-kernel-<series>-<profile>-<date>-<sha12>`), as recorded in its BUILD-MANIFEST.json.']
     lines += ['', '## Verify', '', '```', 'sha256sum -c SHA256SUMS --ignore-missing', '```', '',
               'Installation, configuration, upgrades and rollback: see the `docs/` directory of the source '
               f'tree at tag `v{version}`.', '']

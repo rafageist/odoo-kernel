@@ -42,6 +42,10 @@ def test_two_series(tmp_path):
     p = run(make_dists(tmp_path / 'd'), out, '--version', '0.2.0')
     assert p.returncode == 0, p.stderr
     assert len(list(out.glob('*.tar.gz.sha256'))) == 6
+    assert (out / f"odoo-kernel-19.0-0.2.0-kernel-core-20261226-{COMMITS['19.0'][:12]}.tar.gz").is_file()
+    assert not list(out.glob('odoo-kernel-19.0-kernel*'))        # assets use the release name
+    per_file = subprocess.run('sha256sum -c *.tar.gz.sha256', shell=True, cwd=out, capture_output=True, text=True)
+    assert per_file.returncode == 0, per_file.stdout + per_file.stderr
     notes = (out / 'RELEASE-NOTES.md').read_text()
     assert notes.index('## Odoo 19.0') < notes.index('## Odoo 20.0')
     assert COMMITS['19.0'] in notes and COMMITS['20.0'] in notes

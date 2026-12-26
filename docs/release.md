@@ -41,7 +41,7 @@ Nothing is announced yet. `latest` and the other moving tags still point at the 
 Review the draft, then publish it in the GitHub UI. *release-publish* then:
 - checks the assets against `SHA256SUMS`
 - checks that every digest in `images.json` exists
-- points the moving tags at those digests: `<version>-<series>-<profile>`, `<series>-<profile>`,
+- points the moving tags at those digests: `<series>-<version>-<profile>`, `<series>-<profile>`,
   `<series>`, and `latest` for the default profile of the newest series
 
 ## If something fails

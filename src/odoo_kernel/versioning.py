@@ -6,10 +6,11 @@ Three independent coordinates:
 - profile: kernel, kernel-core, kernel-strict
 
 distribution id  odoo-kernel-<series>-<profile>-<upstream date>-<sha12>       (BUILD-MANIFEST.json)
+release asset    odoo-kernel-<series>-<version>-<profile>-<upstream date>-<sha12>.tar.gz (same archive)
 
 image tags (ghcr.io/<owner>/odoo-kernel)
-  stable, immutable   <version>-<series>-<profile>-<date>-<sha12>
-  stable, moving      <version>-<series>-<profile>, <series>-<profile>; default profile also <series>,
+  stable, immutable   <series>-<version>-<profile>-<date>-<sha12>
+  stable, moving      <series>-<version>-<profile>, <series>-<profile>; default profile also <series>,
                       and 'latest' for the default profile of the newest series only
   rolling, immutable  rolling-<series>-<profile>-<date>-<sha12>-g<generator commit 7>
   rolling, moving     rolling-<series>-<profile>
@@ -29,6 +30,14 @@ def parse_distribution(name: str) -> dict:
     return m.groupdict()
 
 
+def release_name(dist_name: str, version: str) -> str:
+    """Name of a distribution's release assets: the generator version right after the series."""
+    if not SEMVER.fullmatch(version or ''):
+        raise ValueError(f'release needs a SemVer version, got {version!r}')
+    d = parse_distribution(dist_name)
+    return f"odoo-kernel-{d['series']}-{version}-{d['profile']}-{d['date']}-{d['sha']}"
+
+
 def image_tags(dist_name: str, mode: str, *, version: str | None = None, generator_commit: str | None = None,
                default_profile: bool = False, newest_series: bool = True) -> dict:
     """{'immutable': tag, 'moving': [tags]} for one distribution."""
@@ -38,10 +47,10 @@ def image_tags(dist_name: str, mode: str, *, version: str | None = None, generat
     if mode == 'release':
         if not version or not SEMVER.fullmatch(version):
             raise ValueError(f'release needs a SemVer version, got {version!r}')
-        moving = [f'{version}-{sp}', sp]
+        moving = [f"{d['series']}-{version}-{d['profile']}", sp]
         if default_profile:
             moving += [d['series']] + (['latest'] if newest_series else [])
-        return {'immutable': f'{version}-{core}', 'moving': moving}
+        return {'immutable': release_name(dist_name, version).removeprefix('odoo-kernel-'), 'moving': moving}
     if mode == 'rolling':
         if not generator_commit or not re.fullmatch(r'[0-9a-f]{7,40}', generator_commit):
             raise ValueError(f'rolling needs the generator commit, got {generator_commit!r}')

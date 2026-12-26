@@ -25,6 +25,14 @@ odoo-kernel-20.0-kernel-20261226-<sha12>
 The same id always means the same upstream content and the same generated files. The generator
 version that produced it is in `generator.version`.
 
+In a GitHub release, the archive and its companion files are named with the generator version right
+after the series, the same order as the image tags. The archive inside is unchanged:
+
+```
+odoo-kernel-<series>-<version>-<profile>-<date YYYYMMDD>-<sha12>.tar.gz
+odoo-kernel-20.0-0.2.0-kernel-20261226-<sha12>.tar.gz
+```
+
 ## Generator versions (SemVer)
 
 - **MAJOR**: incompatible changes for operators, for example the image layout, the configuration
@@ -40,8 +48,8 @@ Image: `ghcr.io/rafageist/odoo-kernel`
 
 | Kind | Tag | Mutable? |
 |---|---|---|
-| Stable release | `<version>-<series>-<profile>-<date>-<sha12>`, e.g. `0.2.0-20.0-kernel-20261226-<sha12>` | **never** |
-| Stable, latest revision of a release line | `<version>-<series>-<profile>`, e.g. `0.2.0-20.0-kernel` | moves on re-release of that version line |
+| Stable release | `<series>-<version>-<profile>-<date>-<sha12>`, e.g. `20.0-0.2.0-kernel-20261226-<sha12>` | **never** |
+| Stable, latest revision of a release line | `<series>-<version>-<profile>`, e.g. `20.0-0.2.0-kernel` | moves on re-release of that version line |
 | Stable, latest release | `<series>-<profile>`, e.g. `20.0-kernel`; default profile also `<series>` (`19.0`, `20.0`); `latest` only for the default profile of the **newest** series | moves with every release |
 | Rolling validated build | `rolling-<series>-<profile>-<date>-<sha12>-g<generator commit>` | **never** |
 | Rolling, latest validated build | `rolling-<series>-<profile>`, e.g. `rolling-20.0-kernel` | moves daily |
@@ -58,7 +66,7 @@ A tag is a name; a digest (`sha256:…`) is the content. For production, pin the
 registry can never change. Keep the immutable tag next to it, because it is readable:
 
 ```
-ghcr.io/rafageist/odoo-kernel:0.2.0-20.0-kernel-20261226-<sha12>@sha256:<digest>
+ghcr.io/rafageist/odoo-kernel:20.0-0.2.0-kernel-20261226-<sha12>@sha256:<digest>
 ```
 
 When both are given, Docker pulls by digest and ignores the tag.

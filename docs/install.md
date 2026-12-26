@@ -7,7 +7,7 @@ archive* runs in a clean `python:3.12-slim-bookworm` container.
 ## Requirements
 
 - Linux; tested on Debian 12 with Python 3.12, which is what CI tests
-- PostgreSQL reachable from the host (Odoo 19's supported versions; CI tests 16 and 17), and a role
+- PostgreSQL reachable from the host (13 or later for 19.0, 16 or later for 20.0; CI tests 16 and 17), and a role
   allowed to create databases
 - Build tools and headers to compile some of Odoo's Python requirements
 - For PDF reports: wkhtmltopdf 0.12.6.1 with patched Qt (packages at
@@ -15,10 +15,13 @@ archive* runs in a clean `python:3.12-slim-bookworm` container.
 
 ## 1. Download and verify
 
-From the GitHub release `v<version>`, download for your profile:
-- `odoo-kernel-<id>.tar.gz`
-- `odoo-kernel-<id>.tar.gz.sha256`
+From the GitHub release `v<version>`, download for your series and profile:
+- `odoo-kernel-<series>-<version>-<profile>-<date>-<sha12>.tar.gz`
+- the same name with `.tar.gz.sha256`
 - optionally `SHA256SUMS`
+
+The archive unpacks into a directory named after its distribution id,
+`odoo-kernel-<series>-<profile>-<date>-<sha12>` ([versioning.md](versioning.md)).
 
 ```
 sha256sum -c odoo-kernel-*.tar.gz.sha256

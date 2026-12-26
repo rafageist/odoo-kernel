@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 (unreleased)
+## 0.2.0 (2026-12-26)
 
 - **Odoo 20.0**, next to 19.0, from the same `main` branch. Each series has its own lock,
   `upstream/<series>.json` (19.0 moved there from `upstream.lock.json`). The set of locks is the set of
@@ -9,6 +9,10 @@
   `odoo-kernel series`, which lists the locked series.
 - CI, the compatibility suite, the daily tracking, the images and the release run once per series.
   Tracking is isolated per series, and the upgrade test stays within one series.
+- Series first in release names. Image tags are now `<series>-<version>-<profile>-<date>-<sha12>`
+  (immutable) and `<series>-<version>-<profile>` (moving); 0.1.0 used `<version>-<series>-...`.
+  Release archives are named `odoo-kernel-<series>-<version>-<profile>-<date>-<sha12>.tar.gz`; the
+  distribution id inside them is unchanged.
 - Image tags: every series gets `<series>-<profile>` and `<series>`; `latest` goes to the default
   profile of the newest series only (from this release on: 20.0).
 - One release contains every series: 3 profiles per series, as archives and images, with per-series

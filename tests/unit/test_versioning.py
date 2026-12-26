@@ -14,18 +14,23 @@ NAME = 'odoo-kernel-19.0-kernel-20261224-c7f2795da3e0'
 @pytest.mark.unit
 def test_release_tags():
     t = image_tags(NAME, 'release', version='0.1.0', default_profile=True)
-    assert t == {'immutable': '0.1.0-19.0-kernel-20261224-c7f2795da3e0',
-                 'moving': ['0.1.0-19.0-kernel', '19.0-kernel', '19.0', 'latest']}
+    assert t == {'immutable': '19.0-0.1.0-kernel-20261224-c7f2795da3e0',
+                 'moving': ['19.0-0.1.0-kernel', '19.0-kernel', '19.0', 'latest']}
     t = image_tags('odoo-kernel-19.0-kernel-core-20261224-c7f2795da3e0', 'release', version='0.1.0')
-    assert t['moving'] == ['0.1.0-19.0-kernel-core', '19.0-kernel-core']
+    assert t['moving'] == ['19.0-0.1.0-kernel-core', '19.0-kernel-core']
+    from odoo_kernel.versioning import release_name
+    assert release_name(NAME, '0.1.0') == 'odoo-kernel-19.0-0.1.0-kernel-20261224-c7f2795da3e0'
+    # a release name is not a distribution id (no confusion between the two)
+    with pytest.raises(ValueError):
+        parse_distribution(release_name(NAME, '0.1.0'))
 
 
 @pytest.mark.unit
 def test_latest_only_for_the_newest_series():
     t = image_tags(NAME, 'release', version='0.2.0', default_profile=True, newest_series=False)
-    assert t['moving'] == ['0.2.0-19.0-kernel', '19.0-kernel', '19.0']
+    assert t['moving'] == ['19.0-0.2.0-kernel', '19.0-kernel', '19.0']
     t = image_tags('odoo-kernel-20.0-kernel-20261226-66a3a1d3ba92', 'release', version='0.2.0', default_profile=True)
-    assert t['moving'] == ['0.2.0-20.0-kernel', '20.0-kernel', '20.0', 'latest']
+    assert t['moving'] == ['20.0-0.2.0-kernel', '20.0-kernel', '20.0', 'latest']
 
 
 @pytest.mark.unit
