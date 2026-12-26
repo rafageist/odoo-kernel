@@ -34,7 +34,7 @@ def server(odoo, db, tmp_path_factory):
 def api_key(odoo, db):
     p = odoo.shell(db, "import datetime\n"
                        "k = env['res.users.apikeys'].with_user(env.ref('base.user_admin')).sudo()._generate("
-                       "None, 'kernel-test', datetime.datetime.now() + datetime.timedelta(days=1))\n"
+                       "'rpc', 'kernel-test', datetime.datetime.now() + datetime.timedelta(days=1))\n"
                        "print('APIKEY', k)\nenv.cr.commit()\n")
     assert 'APIKEY ' in p.log, p.log[-2000:]
     return p.log.split('APIKEY ')[1].split()[0]

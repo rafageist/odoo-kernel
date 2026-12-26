@@ -130,7 +130,7 @@ def test_upgrade_and_rollback(revisions, data_dir, dbs, tmp_path):
     assert {'kernel_demo', *OFFICIAL} <= before
     check = f'PAYLOAD = {PAYLOAD!r}\nIDS = {json.dumps(ids)}\n' + CHECK
     expected = shell_json(odoo_a, db, check, 'CHECK')
-    assert expected['attachment'] and expected['item'] == ['Upgrade Item', 42.0, 'draft']
+    assert expected['attachment'] and expected['item'] == ['Upgrade Item', 42.0, 'draft'], expected
 
     # 2. backup copy (database + filestore), as in docs/upgrade.md
     backup = dbs.clone(db)
