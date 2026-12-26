@@ -78,6 +78,8 @@ def project(tmp_path_factory):
                                        capture_output=True, text=True, check=True).stdout
                         )['io.github.odoo-kernel.distribution'].split('-')[2]     # odoo-kernel-<series>-...
     shutil.copytree(ROOT / 'tests' / 'fixtures' / f'addons-{series}' / 'kernel_demo', d / 'addons' / 'kernel_demo')
+    # attachment content field over RPC (base64): 'datas' up to 19.0; Odoo 20 removed it in favour of 'raw'
+    content_field = 'datas' if series == '19.0' else 'raw'
     conf = d / 'config' / 'odoo.conf'
     conf.write_text(conf.read_text().replace('admin_passwd = CHANGE-ME', f'admin_passwd = {ADMIN_PASSWD}'))
     conf.chmod(0o666)                       # uid 101 in the container may rewrite it (documented)
@@ -86,6 +88,7 @@ def project(tmp_path_factory):
     port = free_port()
     (d / '.env').write_text(f'ODOO_KERNEL_IMAGE={IMAGE}\nDB_PASSWORD=db-test-password\nODOO_PORT={port}\n')
     prj = Project(d, port)
+    prj.content_field = content_field
     prj.compose('up', '-d', '--wait', 'db')
     yield prj
     prj.compose('down', '-v', '--remove-orphans', check=False)
@@ -131,11 +134,12 @@ def test_deploy_operate_backup_restore(project, tmp_path):
 
     # filestore persists across container re-creation
     payload = b'filestore payload'
-    att = prj.call(DB, 'ir.attachment', 'create', {'name': 'p.bin', 'datas': base64.b64encode(payload).decode()})
+    field = prj.content_field
+    att = prj.call(DB, 'ir.attachment', 'create', {'name': 'p.bin', field: base64.b64encode(payload).decode()})
     prj.compose('down')                     # volumes are kept
     prj.compose('up', '-d', 'odoo')
     prj.wait_http()
-    datas = prj.call(DB, 'ir.attachment', 'read', [att], ['datas'])[0]['datas']
+    datas = prj.call(DB, 'ir.attachment', 'read', [att], [field])[0][field]
     assert base64.b64decode(datas) == payload
 
     # PDF report (wkhtmltopdf inside the image; report.url as documented in docs/container.md)
@@ -159,7 +163,7 @@ def test_deploy_operate_backup_restore(project, tmp_path):
     prj.compose('run', '--rm', '-T', '--entrypoint', 'sh', 'odoo', '-c',
                 f'mkdir -p /var/lib/odoo/filestore/{restored} && tar -xzf - -C /var/lib/odoo/filestore/{restored}',
                 stdin=files, binary=True)
-    datas = prj.call(restored, 'ir.attachment', 'read', [att], ['datas'])[0]['datas']
+    datas = prj.call(restored, 'ir.attachment', 'read', [att], [field])[0][field]
     assert base64.b64decode(datas) == payload
     assert prj.call(restored, 'kernel.demo.item', 'search_count', [('name', '=', 'From the image')]) == 1
 

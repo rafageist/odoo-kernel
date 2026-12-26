@@ -61,7 +61,8 @@ out = {
     'project': env['project.project'].browse(ids['project']).name,
     'task': env['project.task'].browse(ids['task']).project_id.id,
     'event': env['calendar.event'].browse(ids['event']).name,
-    'attachment': att.raw == PAYLOAD,
+    # Odoo 20 returns a BinaryValue (its bytes in .content); 19.0 returns bytes
+    'attachment': getattr(att.raw, 'content', att.raw) == PAYLOAD,
     'messages': [m.body for m in p.message_ids if m.message_type == 'comment'],
 }
 print('CHECK ' + json.dumps(out))
