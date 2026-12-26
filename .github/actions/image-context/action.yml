@@ -1,6 +1,9 @@
 name: Image build context
 description: Build context for one profile = container/ + the distribution archive (and its .sha256) produced by the build job.
 inputs:
+  series:
+    description: Odoo series
+    required: true
   profile:
     description: kernel profile
     required: true
@@ -16,13 +19,13 @@ runs:
   steps:
     - uses: actions/download-artifact@v4
       with:
-        name: build-${{ inputs.profile }}-a
-        path: ${{ runner.temp }}/art-${{ inputs.profile }}
+        name: build-${{ inputs.series }}-${{ inputs.profile }}-a
+        path: ${{ runner.temp }}/art-${{ inputs.series }}-${{ inputs.profile }}
     - id: ctx
       shell: bash
       env:
-        ART: ${{ runner.temp }}/art-${{ inputs.profile }}
-        CTX: ${{ runner.temp }}/ctx-${{ inputs.profile }}
+        ART: ${{ runner.temp }}/art-${{ inputs.series }}-${{ inputs.profile }}
+        CTX: ${{ runner.temp }}/ctx-${{ inputs.series }}-${{ inputs.profile }}
       run: |
         set -euo pipefail
         mkdir -p "$CTX"

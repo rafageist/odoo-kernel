@@ -1,0 +1,142 @@
+name: track-series
+
+# Tracking of ONE series (called by track-upstream.yml). Follows the branch of upstream/<series>.json.
+# When its head moves, the candidate commit goes through the full CI of that series (including the
+# upgrade test from the locked commit to the candidate) and the compatibility suite; only if both pass
+# is the lock on main moved to it. On failure the lock stays on the last good commit and an issue for
+# the series is opened or updated.
+#
+# Rolling images (rolling-* tags, docs/versioning.md) are pushed to GHCR after a successful move
+# only when the repository variable PUBLISH_ROLLING_IMAGES is 'true'.
+on:
+  workflow_call:
+    inputs:
+      series:
+        type: string
+        required: true
+      commit:
+        description: 'Upstream commit to try (default: head of the series branch)'
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  detect:
+    name: Detect upstream change
+    runs-on: ubuntu-24.04
+    env:
+      ODOO_KERNEL_LOCK: upstream/${{ inputs.series }}.json
+    outputs:
+      commit: ${{ steps.d.outputs.commit }}
+      current: ${{ steps.d.outputs.current }}
+      changed: ${{ steps.d.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: d
+        env:
+          REQUESTED: ${{ inputs.commit }}
+        run: |
+          set -euo pipefail
+          read -r repo branch current < <(python3 -c 'import json, os; l = json.load(open(os.environ["ODOO_KERNEL_LOCK"])); print(l["repository"], l["branch"], l["commit"])')
+          target="${REQUESTED:-}"
+          if [ -z "$target" ]; then
+            target="$(git ls-remote "$repo" "refs/heads/$branch" | cut -f1)"
+          fi
+          [[ "$target" =~ ^[0-9a-f]{40}$ ]] || { echo "bad commit id: '$target'"; exit 1; }
+          changed=false; [ "$target" != "$current" ] && changed=true
+          echo "locked $current, candidate $target, changed=$changed"
+          { echo "commit=$target"; echo "current=$current"; echo "changed=$changed"; } >> "$GITHUB_OUTPUT"
+
+  ci:
+    needs: detect
+    if: needs.detect.outputs.changed == 'true'
+    uses: ./.github/workflows/ci.yml
+    with:
+      series: ${{ inputs.series }}
+      commit: ${{ needs.detect.outputs.commit }}
+      upgrade_from: ${{ needs.detect.outputs.current }}   # upgrade test: locked commit -> candidate
+
+  compat:
+    needs: detect
+    if: needs.detect.outputs.changed == 'true'
+    uses: ./.github/workflows/compat.yml
+    with:
+      series: ${{ inputs.series }}
+      commit: ${{ needs.detect.outputs.commit }}
+
+  promote:
+    name: Move the lock on main
+    needs: [detect, ci, compat]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      ODOO_KERNEL_LOCK: upstream/${{ inputs.series }}.json
+      SERIES: ${{ inputs.series }}
+      COMMIT: ${{ needs.detect.outputs.commit }}
+      CURRENT: ${{ needs.detect.outputs.current }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: ./.github/actions/apply-lock
+        with:
+          commit: ${{ needs.detect.outputs.commit }}
+      - name: Commit and push
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add "$ODOO_KERNEL_LOCK"
+          if git diff --cached --quiet; then echo "lock already at $COMMIT"; exit 0; fi
+          git commit -q -m "Track upstream $SERIES @ ${COMMIT:0:12}" \
+            -m "Upstream changes: https://github.com/odoo/odoo/compare/${CURRENT}...${COMMIT}" \
+            -m "Validated by ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          for attempt in 1 2 3; do
+            git pull -q --rebase origin main && git push origin HEAD:main && exit 0
+            sleep $((attempt * 10))
+          done
+          exit 1
+
+  report-failure:
+    name: Report a failing upstream commit
+    needs: [detect, ci, compat]
+    if: failure() && needs.detect.outputs.changed == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      COMMIT: ${{ needs.detect.outputs.commit }}
+      CURRENT: ${{ needs.detect.outputs.current }}
+      SERIES: ${{ inputs.series }}
+    steps:
+      - run: |
+          set -euo pipefail
+          title="Upstream tracking is blocked ($SERIES)"
+          body="Candidate odoo/odoo $SERIES commit \`${COMMIT}\` failed validation; the lock stays on \`${CURRENT}\`.
+
+          - Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
+          - Upstream changes: https://github.com/odoo/odoo/compare/${CURRENT}...${COMMIT}"
+          number="$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number // empty')"
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi
+
+  rolling-images:
+    name: Rolling images
+    needs: [promote]
+    if: vars.PUBLISH_ROLLING_IMAGES == 'true'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/image-publish.yml
+    with:
+      series: ${{ inputs.series }}
+      mode: rolling

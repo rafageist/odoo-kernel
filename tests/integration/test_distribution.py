@@ -7,7 +7,9 @@ from odoo_kernel.build import build
 from odoo_kernel.compare import compare
 from odoo_kernel.verify import verify_integrity, verify_upstream
 
-COMMIT = json.loads((__import__('pathlib').Path(__file__).resolve().parents[2] / 'upstream.lock.json').read_text())['commit']
+from kit import LOCK_DATA
+
+COMMIT = LOCK_DATA['commit']
 
 
 def test_identity_and_integrity(dist, manifest, upstream):

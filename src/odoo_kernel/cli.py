@@ -10,10 +10,25 @@ from pathlib import Path
 from . import __version__, profiles
 
 
+def _lock_file(args) -> Path | None:
+    """--lock (or ODOO_KERNEL_LOCK), else upstream/<--series>.json, else the newest locked series."""
+    from .locks import lock_path
+    if args.lock:
+        return Path(args.lock)
+    try:
+        return lock_path(args.series)
+    except FileNotFoundError:
+        return None
+
+
 def _lock(args) -> dict:
+    from .locks import read_lock
     lock = {}
-    if args.lock and Path(args.lock).is_file():
-        lock = json.loads(Path(args.lock).read_text())
+    path = _lock_file(args)
+    if path and path.is_file():
+        lock = read_lock(path)
+    elif args.lock or args.series:
+        sys.exit(f'no lock file {path}')
     if getattr(args, 'commit', None):
         lock['commit'] = args.commit
     if getattr(args, 'repository', None):
@@ -39,10 +54,14 @@ def main(argv=None) -> int:
     ap.add_argument('--version', action='version', version=__version__)
     ap.add_argument('--cache', default=os.environ.get('ODOO_KERNEL_CACHE', 'work/upstream'),
                     help='git cache holding the upstream commit (default: work/upstream)')
-    ap.add_argument('--lock', default=os.environ.get('ODOO_KERNEL_LOCK', 'upstream.lock.json'))
+    ap.add_argument('--series', default=os.environ.get('ODOO_KERNEL_SERIES') or None,
+                    help='Odoo series whose lock upstream/<series>.json to use (default: the newest locked series)')
+    ap.add_argument('--lock', default=os.environ.get('ODOO_KERNEL_LOCK') or None,
+                    help='explicit lock file (overrides --series)')
     sub = ap.add_subparsers(dest='cmd', required=True)
 
     sub.add_parser('profiles', help='list profiles')
+    sub.add_parser('series', help='locked Odoo series, oldest first, as one compact JSON list')
     p = sub.add_parser('fetch', help='fetch the locked upstream commit into the cache')
     p.add_argument('--commit'); p.add_argument('--repository')
     p = sub.add_parser('build', help='build a distribution')
@@ -67,6 +86,7 @@ def main(argv=None) -> int:
     p.add_argument('dist', help='distribution directory or its BUILD-MANIFEST.json')
     p.add_argument('--mode', choices=['release', 'rolling'], required=True)
     p.add_argument('--version'); p.add_argument('--generator-commit')
+    p.add_argument('--newest-series', help="series that gets 'latest' (default: the newest locked series)")
     p = sub.add_parser('compare', help='compare two builds (and their archive descriptors)')
     p.add_argument('a'); p.add_argument('b')
     p.add_argument('--archive-a'); p.add_argument('--archive-b')
@@ -74,6 +94,10 @@ def main(argv=None) -> int:
 
     if args.cmd == 'profiles':
         return _print([pr.as_dict() for pr in profiles.available()])
+    if args.cmd == 'series':
+        from .locks import locked_series
+        print(json.dumps(locked_series()))
+        return 0
     if args.cmd == 'fetch':
         src, lock = _source(args)
         return _print({'commit': src.commit, 'cache': str(src.cache)})
@@ -132,9 +156,11 @@ def main(argv=None) -> int:
         from .versioning import image_tags
         meta = load_manifest(Path(args.dist))
         try:
+            from .locks import newest_series
             tags = image_tags(meta['distribution']['name'], args.mode, version=args.version,
                               generator_commit=args.generator_commit,
-                              default_profile=meta['profile']['name'] == profiles.default().name)
+                              default_profile=meta['profile']['name'] == profiles.default().name,
+                              newest_series=meta['distribution']['series'] == (args.newest_series or newest_series()))
         except ValueError as e:
             print(str(e), file=sys.stderr)
             return 1

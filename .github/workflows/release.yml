@@ -2,6 +2,8 @@ name: release
 
 # Release of odoo-kernel v<version> (docs/release.md).
 #
+# Every locked series (upstream/<series>.json) is released together: 3 profiles per series.
+#
 # - push of a tag v<version>: full validation (ci.yml + compat.yml), release assets, images pushed
 #   with their IMMUTABLE tags, and a DRAFT GitHub release. Nothing becomes the stable release until
 #   a maintainer reviews and publishes the draft (release-publish.yml then adds the moving tags).
@@ -31,6 +33,7 @@ jobs:
     outputs:
       version: ${{ steps.v.outputs.version }}
       publish: ${{ steps.v.outputs.publish }}
+      series: ${{ steps.v.outputs.series }}
     steps:
       - uses: actions/checkout@v4
       - id: v
@@ -54,8 +57,9 @@ jobs:
           elif [ "${DRY_RUN:-true}" != true ]; then
             echo "::error::publishing needs a v$version tag; run without dry_run only on the tag"; exit 1
           fi
-          echo "version $version, publish=$publish"
-          { echo "version=$version"; echo "publish=$publish"; } >> "$GITHUB_OUTPUT"
+          series="$(bin/odoo-kernel series)"
+          echo "version $version, publish=$publish, series $series"
+          { echo "version=$version"; echo "publish=$publish"; echo "series=$series"; } >> "$GITHUB_OUTPUT"
 
   validate:
     needs: meta
@@ -91,13 +95,19 @@ jobs:
           retention-days: 90
 
   images:
+    name: Images ${{ matrix.series }}
     needs: [meta, validate, compat]
     if: needs.meta.outputs.publish == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        series: ${{ fromJSON(needs.meta.outputs.series) }}
     permissions:
       contents: read
       packages: write
     uses: ./.github/workflows/image-publish.yml
     with:
+      series: ${{ matrix.series }}
       mode: release
       version: ${{ needs.meta.outputs.version }}
 

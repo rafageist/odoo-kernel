@@ -3,11 +3,12 @@
 
     scripts/release_assets.py DIST_DIR OUT_DIR --version 0.1.0 [--generator GEN_DIR] [--images IMAGES_DIR]
 
-DIST_DIR   the 'odoo-kernel-distributions' CI artifact: per profile <id>.tar.gz, .tar.gz.sha256,
-           <id>.json and <id>.BUILD-MANIFEST.json
+DIST_DIR   the 'odoo-kernel-distributions' CI artifact: per series and profile <id>.tar.gz,
+           .tar.gz.sha256, <id>.json and <id>.BUILD-MANIFEST.json (every series needs every profile,
+           all of one series built from the same upstream commit)
 OUT_DIR    receives every release asset, RELEASE-NOTES.md and SHA256SUMS
 GEN_DIR    optional: generator sdist/wheel to include
-IMAGES_DIR optional: image-<profile>.json files from image-publish.yml, merged into images.json
+IMAGES_DIR optional: image-<series>-<profile>.json files from image-publish.yml, merged into images.json
 
 The Compose bundle is a deterministic archive (same bytes for the same sources and version).
 """
@@ -24,6 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
 
 from odoo_kernel.archive import write_archive  # noqa: E402
+from odoo_kernel.locks import _key as series_key  # noqa: E402
 from odoo_kernel.versioning import SEMVER, image_tags, parse_distribution  # noqa: E402
 
 COMPOSE_FILES = ['compose.yaml', '.env.example', 'config/odoo.conf', 'addons/README.md']
@@ -54,7 +56,7 @@ def main() -> int:
     src, out = Path(a.dist_dir), Path(a.out_dir)
     out.mkdir(parents=True, exist_ok=True)
 
-    manifests = {}
+    manifests = {}                      # series -> profile -> manifest
     for m in sorted(src.glob('*.BUILD-MANIFEST.json')):
         meta = json.loads(m.read_text())
         name = meta['distribution']['name']
@@ -65,12 +67,16 @@ def main() -> int:
             sys.exit(f'checksum mismatch: {tgz.name}')
         for suffix in ('.tar.gz', '.tar.gz.sha256', '.json', '.BUILD-MANIFEST.json'):
             shutil.copy2(src / f'{name}{suffix}', out / f'{name}{suffix}')
-        manifests[meta['profile']['name']] = meta
-    if sorted(manifests) != sorted(PROFILE_ORDER):
-        sys.exit(f'expected profiles {PROFILE_ORDER}, got {sorted(manifests)}')
-    commits = {m['upstream']['commit'] for m in manifests.values()}
-    if len(commits) != 1:
-        sys.exit(f'distributions of different upstream commits: {commits}')
+        manifests.setdefault(meta['distribution']['series'], {})[meta['profile']['name']] = meta
+    if not manifests:
+        sys.exit(f'no distribution in {src}')
+    manifests = dict(sorted(manifests.items(), key=lambda kv: series_key(kv[0])))
+    for series, by_profile in manifests.items():
+        if sorted(by_profile) != sorted(PROFILE_ORDER):
+            sys.exit(f'{series}: expected profiles {PROFILE_ORDER}, got {sorted(by_profile)}')
+        commits = {m['upstream']['commit'] for m in by_profile.values()}
+        if len(commits) != 1:
+            sys.exit(f'{series}: distributions of different upstream commits: {commits}')
 
     # Compose bundle (deterministic)
     with tempfile.TemporaryDirectory() as t:
@@ -91,7 +97,10 @@ def main() -> int:
     if a.images:
         for f in sorted(Path(a.images).rglob('image-*.json')):
             images.append(json.loads(f.read_text()))
-        images.sort(key=lambda i: PROFILE_ORDER.index(i['profile']))
+        images.sort(key=lambda i: (series_key(i['series']), PROFILE_ORDER.index(i['profile'])))
+        built = {(s, p) for s, by_profile in manifests.items() for p in by_profile}
+        if {(i['series'], i['profile']) for i in images} != built:
+            sys.exit('images.json does not cover exactly the released distributions')
         (out / 'images.json').write_text(json.dumps(images, indent=1) + '\n')
 
     (out / 'RELEASE-NOTES.md').write_text(notes(a.version, manifests, images))
@@ -102,36 +111,40 @@ def main() -> int:
 
 
 def notes(version: str, manifests: dict, images: list) -> str:
-    any_meta = next(iter(manifests.values()))
-    up = any_meta['upstream']
+    newest = next(reversed(manifests))
     lines = [f'# odoo-kernel {version}', '',
-             f"Odoo Community {any_meta['distribution']['series']}, upstream commit "
-             f"[`{up['commit']}`]({up['repository'].removesuffix('.git')}/commit/{up['commit']}) ({up['commit_date']}).",
-             '', 'Every distribution file except the declared generated files is byte-identical to that commit '
-             '(see each BUILD-MANIFEST.json).', '',
-             '| Profile | Status | Distribution | Create a database with | Installed addons |',
-             '|---|---|---|---|---|']
-    for p in PROFILE_ORDER:
-        m = manifests[p]
-        lines.append(f"| `{p}` | {m['profile']['status']} | `{m['distribution']['name']}` | "
-                     f"`-i {','.join(m['profile']['init_modules'])}` | {', '.join(m['profile']['addons'])} |")
-    lines += ['', '## Container images', '']
+             'Odoo Community series in this release: ' + ', '.join(f'`{s}`' for s in manifests) + '. '
+             'Every distribution file except the declared generated files is byte-identical to the upstream '
+             'commit of its series (see each BUILD-MANIFEST.json).', '']
+    for series, by_profile in manifests.items():
+        up = next(iter(by_profile.values()))['upstream']
+        lines += [f'## Odoo {series}', '',
+                  f"Upstream commit [`{up['commit']}`]({up['repository'].removesuffix('.git')}/commit/{up['commit']}) "
+                  f"({up['commit_date']}).", '',
+                  '| Profile | Status | Distribution | Create a database with | Installed addons |',
+                  '|---|---|---|---|---|']
+        for p in PROFILE_ORDER:
+            m = by_profile[p]
+            lines.append(f"| `{p}` | {m['profile']['status']} | `{m['distribution']['name']}` | "
+                         f"`-i {','.join(m['profile']['init_modules'])}` | {', '.join(m['profile']['addons'])} |")
+        lines.append('')
+    lines += ['## Container images', '']
     if images:
         lines += ['Pin deployments to the digest (docs/versioning.md):', '']
-        lines += [f"- `{i['profile']}`: `{i['pinned']}`" for i in images]
+        lines += [f"- `{i['series']}` `{i['profile']}`: `{i['pinned']}`" for i in images]
         lines += ['', 'Moving tags (added when this release is published): ' + ', '.join(
             f"`{t}`" for i in images for t in i['moving_tags'])]
     else:
         lines += ['Image tags of this release (pushed by the release workflow):', '']
-        for p in PROFILE_ORDER:
-            t = image_tags(manifests[p]['distribution']['name'], 'release', version=version,
-                           default_profile=p == 'kernel')
-            lines.append(f"- `{p}`: `{t['immutable']}`")
+        for series, by_profile in manifests.items():
+            for p in PROFILE_ORDER:
+                t = image_tags(by_profile[p]['distribution']['name'], 'release', version=version,
+                               default_profile=p == 'kernel', newest_series=series == newest)
+                lines.append(f"- `{series}` `{p}`: `{t['immutable']}` (moving: {', '.join(t['moving'])})")
     lines += ['', '## Verify', '', '```', 'sha256sum -c SHA256SUMS --ignore-missing', '```', '',
               'Installation, configuration, upgrades and rollback: see the `docs/` directory of the source '
               f'tree at tag `v{version}`.', '']
     return '\n'.join(lines)
-
 
 if __name__ == '__main__':
     sys.exit(main())

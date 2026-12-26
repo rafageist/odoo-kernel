@@ -1,6 +1,6 @@
 """Upgrade between two upstream revisions, with an existing database, and the rollback path.
 
-Revision A (the baseline) is KERNEL_UPGRADE_FROM, or else the previous value of upstream.lock.json in
+Revision A (the baseline) is KERNEL_UPGRADE_FROM, or else the previous lock of the same series in
 the git history. Revision B is the distribution under test (KERNEL_DIST or the locked commit).
 
 On A, one database gets users, persistent records, a chatter message, a filestore attachment, the
@@ -20,7 +20,7 @@ from odoo_kernel.build import build
 from odoo_kernel.gitsrc import GitSource
 from odoo_kernel.stage import stage
 
-from kit import CACHE, FIXTURE_ADDONS, ROOT, Odoo, Session, init_modules, log_problems, module_states
+from kit import CACHE, FIXTURE_ADDONS, LOCK_DATA, ROOT, SERIES, Odoo, Session, init_modules, log_problems, module_states
 
 pytestmark = [pytest.mark.upgrade]
 
@@ -69,19 +69,27 @@ print('CHECK ' + json.dumps(out))
 '''
 
 
+# where the lock of a series lived in the project's history (one lock file before series were added)
+LOCK_PATHS = [f'upstream/{SERIES}.json', 'upstream.lock.json']
+
+
 def baseline_commit(current):
+    """KERNEL_UPGRADE_FROM, else the previous locked commit of the same series in this repository's history."""
     if os.environ.get('KERNEL_UPGRADE_FROM'):
         return os.environ['KERNEL_UPGRADE_FROM']
     try:
-        revs = subprocess.run(['git', '-C', str(ROOT), 'log', '--format=%H', '--', 'upstream.lock.json'],
+        revs = subprocess.run(['git', '-C', str(ROOT), 'log', '--format=%H', '--', *LOCK_PATHS],
                               capture_output=True, text=True, check=True).stdout.split()
     except (OSError, subprocess.CalledProcessError):
         return None
     for rev in revs:
-        show = subprocess.run(['git', '-C', str(ROOT), 'show', f'{rev}:upstream.lock.json'],
-                              capture_output=True, text=True)
-        if show.returncode == 0 and (c := json.loads(show.stdout)['commit']) != current:
-            return c
+        for path in LOCK_PATHS:
+            show = subprocess.run(['git', '-C', str(ROOT), 'show', f'{rev}:{path}'], capture_output=True, text=True)
+            if show.returncode != 0:
+                continue
+            lock = json.loads(show.stdout)
+            if lock.get('branch') == SERIES and lock['commit'] != current:
+                return lock['commit']
     return None
 
 
@@ -103,7 +111,7 @@ def revisions(dist, manifest, upstream, tmp_path_factory):
     commit_a = baseline_commit(commit_b)
     if not commit_a:
         pytest.skip('no baseline revision (set KERNEL_UPGRADE_FROM)')
-    lock = json.loads((ROOT / 'upstream.lock.json').read_text())
+    lock = LOCK_DATA
     src_a = GitSource(CACHE, commit_a, lock['repository'], lock.get('branch')).ensure()
     root = tmp_path_factory.mktemp('upgrade')
     build(profiles.load(manifest['profile']['name']), src_a, root / 'dist_a', branch=lock.get('branch'))

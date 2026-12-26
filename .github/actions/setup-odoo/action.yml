@@ -1,5 +1,5 @@
 name: Set up Odoo runtime
-description: Python 3.12, system libraries, the upstream requirements.txt of the locked commit, test tools, and the upstream git cache.
+description: Python 3.12, system libraries, the upstream requirements.txt of the locked commit (lock of ODOO_KERNEL_LOCK), test tools, and the upstream git cache.
 inputs:
   cache-dir:
     description: Where to keep the upstream git cache
@@ -16,7 +16,7 @@ runs:
     - name: Upstream commit id
       id: lock
       shell: bash
-      run: echo "commit=$(python -c 'import json; print(json.load(open("upstream.lock.json"))["commit"])')" >> "$GITHUB_OUTPUT"
+      run: echo "commit=$(python -c 'import json, os; print(json.load(open(os.environ["ODOO_KERNEL_LOCK"]))["commit"])')" >> "$GITHUB_OUTPUT"
     - name: Cache upstream git objects
       uses: actions/cache@v4
       with:

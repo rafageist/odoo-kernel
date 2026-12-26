@@ -1,12 +1,8 @@
 name: Apply upstream commit override
-description: When a commit is given (upstream tracking), write it into upstream.lock.json of the workspace before anything reads the lock.
+description: When a commit is given (upstream tracking), write it into the lock of the job's series (ODOO_KERNEL_LOCK, e.g. upstream/20.0.json) before anything reads the lock.
 inputs:
   commit:
     description: Full 40-character upstream commit id; empty keeps the committed lock
-    required: false
-    default: ''
-  branch:
-    description: Upstream branch of that commit; empty keeps the locked branch
     required: false
     default: ''
 runs:
@@ -16,19 +12,16 @@ runs:
       shell: bash
       env:
         COMMIT: ${{ inputs.commit }}
-        BRANCH: ${{ inputs.branch }}
       run: |
         python3 - <<'PY'
         import json, os, re
-        commit = os.environ['COMMIT']
+        commit, path = os.environ['COMMIT'], os.environ['ODOO_KERNEL_LOCK']
         assert re.fullmatch(r'[0-9a-f]{40}', commit), commit
-        lock = json.load(open('upstream.lock.json'))
-        print(f"upstream override: {lock['commit']} -> {commit}")
+        assert re.fullmatch(r'upstream/[0-9]+\.[0-9]+\.json', path), path
+        lock = json.load(open(path))
+        print(f"upstream override ({lock['branch']}): {lock['commit']} -> {commit}")
         lock['commit'] = commit
-        if os.environ['BRANCH']:
-            assert re.fullmatch(r'[0-9]+\.[0-9]+|master', os.environ['BRANCH']), os.environ['BRANCH']
-            lock['branch'] = os.environ['BRANCH']
-        with open('upstream.lock.json', 'w') as f:
+        with open(path, 'w') as f:
             json.dump(lock, f, indent=2)
             f.write('\n')
         PY

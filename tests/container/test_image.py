@@ -94,6 +94,12 @@ def project(tmp_path_factory):
     prj.compose('down', '-v', '--remove-orphans', check=False)
 
 
+def binary_content(value):
+    """Base64 content of a binary field read over RPC: a string up to 19.0; in Odoo 20 a dict
+    {'content': <base64>, 'size': n, 'filename'?: name}."""
+    return value['content'] if isinstance(value, dict) else value
+
+
 def test_image_contents():
     if not IMAGE:
         pytest.skip('KERNEL_IMAGE not set')
@@ -140,7 +146,7 @@ def test_deploy_operate_backup_restore(project, tmp_path):
     prj.compose('up', '-d', 'odoo')
     prj.wait_http()
     datas = prj.call(DB, 'ir.attachment', 'read', [att], [field])[0][field]
-    assert base64.b64decode(datas) == payload
+    assert base64.b64decode(binary_content(datas)) == payload
 
     # PDF report (wkhtmltopdf inside the image; report.url as documented in docs/container.md)
     prj.call(DB, 'ir.config_parameter', 'set_param', 'report.url', 'http://127.0.0.1:8069')
@@ -164,7 +170,7 @@ def test_deploy_operate_backup_restore(project, tmp_path):
                 f'mkdir -p /var/lib/odoo/filestore/{restored} && tar -xzf - -C /var/lib/odoo/filestore/{restored}',
                 stdin=files, binary=True)
     datas = prj.call(restored, 'ir.attachment', 'read', [att], [field])[0][field]
-    assert base64.b64decode(datas) == payload
+    assert base64.b64decode(binary_content(datas)) == payload
     assert prj.call(restored, 'kernel.demo.item', 'search_count', [('name', '=', 'From the image')]) == 1
 
     # no errors in the server log

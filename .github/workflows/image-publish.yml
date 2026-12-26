@@ -1,13 +1,17 @@
 name: image-publish
 
-# Builds and pushes the OCI image of every profile to GHCR, from the verified distribution
-# archives of the calling run (same Dockerfile and cache as image.yml, which tested them).
+# Builds and pushes the OCI image of every profile of one series to GHCR, from the verified
+# distribution archives of the calling run (same Dockerfile and cache as image.yml, which tested them).
 # Only the IMMUTABLE tag is pushed here (plus the moving rolling-* tag for rolling builds);
-# stable moving tags (19.0-kernel, latest, ...) are added when a release is published
+# stable moving tags (<series>-kernel, latest, ...) are added when a release is published
 # (release-publish.yml). An existing immutable tag is never overwritten.
 on:
   workflow_call:
     inputs:
+      series:
+        description: Odoo series
+        type: string
+        required: true
       mode:
         description: rolling | release
         type: string
@@ -23,7 +27,7 @@ permissions:
 
 jobs:
   publish:
-    name: Push ${{ matrix.profile }}
+    name: Push ${{ inputs.series }} ${{ matrix.profile }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
@@ -35,6 +39,7 @@ jobs:
       - id: ctx
         uses: ./.github/actions/image-context
         with:
+          series: ${{ inputs.series }}
           profile: ${{ matrix.profile }}
       - id: tags
         env:
@@ -67,7 +72,7 @@ jobs:
       - id: push
         uses: docker/build-push-action@v6
         with:
-          context: ${{ runner.temp }}/ctx-${{ matrix.profile }}
+          context: ${{ runner.temp }}/ctx-${{ inputs.series }}-${{ matrix.profile }}
           build-args: DIST_NAME=${{ steps.ctx.outputs.dist }}
           platforms: linux/amd64
           push: true
@@ -77,10 +82,11 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
           provenance: mode=max
           sbom: true
-          cache-from: type=gha,scope=odoo-kernel-image
+          cache-from: type=gha,scope=odoo-kernel-image-${{ inputs.series }}
       - name: Record the digest
         env:
           PROFILE: ${{ matrix.profile }}
+          SERIES: ${{ inputs.series }}
           DIST: ${{ steps.ctx.outputs.dist }}
           IMAGE: ${{ steps.tags.outputs.image }}
           IMMUTABLE: ${{ steps.tags.outputs.immutable }}
@@ -89,14 +95,14 @@ jobs:
           python3 - <<'PY'
           import json, os
           tags = json.load(open('tags.json'))
-          ref = {'profile': os.environ['PROFILE'], 'distribution': os.environ['DIST'], 'image': os.environ['IMAGE'],
+          ref = {'series': os.environ['SERIES'], 'profile': os.environ['PROFILE'], 'distribution': os.environ['DIST'], 'image': os.environ['IMAGE'],
                  'tag': os.environ['IMMUTABLE'], 'digest': os.environ['DIGEST'], 'moving_tags': tags['moving'],
                  'pinned': f"{os.environ['IMAGE']}:{os.environ['IMMUTABLE']}@{os.environ['DIGEST']}"}
-          json.dump(ref, open(f"image-{os.environ['PROFILE']}.json", 'w'), indent=1)
+          json.dump(ref, open(f"image-{os.environ['SERIES']}-{os.environ['PROFILE']}.json", 'w'), indent=1)
           print(json.dumps(ref, indent=1))
           PY
-          echo "- \`$(python3 -c "import json; print(json.load(open('image-$PROFILE.json'))['pinned'])")\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- \`$(python3 -c "import json; print(json.load(open('image-$SERIES-$PROFILE.json'))['pinned'])")\`" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: image-ref-${{ matrix.profile }}
-          path: image-${{ matrix.profile }}.json
+          name: image-ref-${{ inputs.series }}-${{ matrix.profile }}
+          path: image-${{ inputs.series }}-${{ matrix.profile }}.json

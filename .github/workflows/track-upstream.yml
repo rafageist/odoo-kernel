@@ -1,19 +1,18 @@
 name: track-upstream
 
-# Follows the locked upstream branch (odoo/odoo 19.0). When its head moves, the candidate commit goes
-# through the full CI (including the upgrade test from the locked commit to the candidate) and the
-# compatibility suite; only if both pass is upstream.lock.json on main moved to it. On failure the
-# lock stays on the last good commit and an issue is opened or updated.
-#
-# Rolling images (rolling-* tags, docs/versioning.md) are pushed to GHCR after a successful move
-# only when the repository variable PUBLISH_ROLLING_IMAGES is 'true'.
+# Daily: follows the upstream branch of every locked series (upstream/<series>.json). Each series is
+# tracked by track-series.yml on its own: a failing candidate in one series never blocks the others.
 on:
   schedule:
     - cron: '23 4 * * *'
   workflow_dispatch:
     inputs:
+      series:
+        description: 'Odoo series to track (default: every locked series)'
+        required: false
+        default: ''
       commit:
-        description: 'Upstream commit to try (default: head of the locked branch)'
+        description: 'Upstream commit to try (needs series; default: head of the series branch)'
         required: false
         default: ''
 
@@ -25,108 +24,42 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  detect:
-    name: Detect upstream change
+  series:
+    name: Series to track
     runs-on: ubuntu-24.04
     outputs:
-      commit: ${{ steps.d.outputs.commit }}
-      current: ${{ steps.d.outputs.current }}
-      changed: ${{ steps.d.outputs.changed }}
+      list: ${{ steps.s.outputs.list }}
     steps:
       - uses: actions/checkout@v4
-      - id: d
+      - id: s
         env:
-          REQUESTED: ${{ inputs.commit }}
+          REQUESTED: ${{ inputs.series }}
+          COMMIT: ${{ inputs.commit }}
         run: |
           set -euo pipefail
-          read -r repo branch current < <(python3 -c 'import json; l = json.load(open("upstream.lock.json")); print(l["repository"], l["branch"], l["commit"])')
-          target="${REQUESTED:-}"
-          if [ -z "$target" ]; then
-            target="$(git ls-remote "$repo" "refs/heads/$branch" | cut -f1)"
+          all="$(bin/odoo-kernel series)"
+          if [ -n "${REQUESTED:-}" ]; then
+            python3 -c 'import json, sys; assert sys.argv[2] in json.loads(sys.argv[1]), f"series {sys.argv[2]} has no lock"' "$all" "$REQUESTED"
+            list="[\"$REQUESTED\"]"
+          else
+            [ -z "${COMMIT:-}" ] || { echo "::error::a commit needs a series"; exit 1; }
+            list="$all"
           fi
-          [[ "$target" =~ ^[0-9a-f]{40}$ ]] || { echo "bad commit id: '$target'"; exit 1; }
-          changed=false; [ "$target" != "$current" ] && changed=true
-          echo "locked $current, candidate $target, changed=$changed"
-          { echo "commit=$target"; echo "current=$current"; echo "changed=$changed"; } >> "$GITHUB_OUTPUT"
+          echo "list=$list" >> "$GITHUB_OUTPUT"
 
-  ci:
-    needs: detect
-    if: needs.detect.outputs.changed == 'true'
-    uses: ./.github/workflows/ci.yml
-    with:
-      commit: ${{ needs.detect.outputs.commit }}
-      upgrade_from: ${{ needs.detect.outputs.current }}   # upgrade test: locked commit -> candidate
-
-  compat:
-    needs: detect
-    if: needs.detect.outputs.changed == 'true'
-    uses: ./.github/workflows/compat.yml
-    with:
-      commit: ${{ needs.detect.outputs.commit }}
-
-  promote:
-    name: Move the lock on main
-    needs: [detect, ci, compat]
-    runs-on: ubuntu-24.04
+  track:
+    name: Track ${{ matrix.series }}
+    needs: series
+    strategy:
+      fail-fast: false
+      max-parallel: 1         # one series at a time: each run is a full CI, and lock pushes never race
+      matrix:
+        series: ${{ fromJSON(needs.series.outputs.list) }}
     permissions:
       contents: write
-    env:
-      COMMIT: ${{ needs.detect.outputs.commit }}
-      CURRENT: ${{ needs.detect.outputs.current }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: main
-      - uses: ./.github/actions/apply-lock
-        with:
-          commit: ${{ needs.detect.outputs.commit }}
-      - name: Commit and push
-        run: |
-          set -euo pipefail
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add upstream.lock.json
-          if git diff --cached --quiet; then echo "lock already at $COMMIT"; exit 0; fi
-          git commit -q -m "Track upstream 19.0 @ ${COMMIT:0:12}" \
-            -m "Upstream changes: https://github.com/odoo/odoo/compare/${CURRENT}...${COMMIT}" \
-            -m "Validated by ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
-          git pull -q --rebase origin main
-          git push origin HEAD:main
-
-  report-failure:
-    name: Report a failing upstream commit
-    needs: [detect, ci, compat]
-    if: failure() && needs.detect.outputs.changed == 'true'
-    runs-on: ubuntu-24.04
-    permissions:
       issues: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      COMMIT: ${{ needs.detect.outputs.commit }}
-      CURRENT: ${{ needs.detect.outputs.current }}
-    steps:
-      - run: |
-          set -euo pipefail
-          title='Upstream tracking is blocked'
-          body="Candidate odoo/odoo commit \`${COMMIT}\` failed validation; the lock stays on \`${CURRENT}\`.
-
-          - Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
-          - Upstream changes: https://github.com/odoo/odoo/compare/${CURRENT}...${COMMIT}"
-          number="$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number // empty')"
-          if [ -n "$number" ]; then
-            gh issue comment "$number" --body "$body"
-          else
-            gh issue create --title "$title" --body "$body"
-          fi
-
-  rolling-images:
-    name: Rolling images
-    needs: [promote]
-    if: vars.PUBLISH_ROLLING_IMAGES == 'true'
-    permissions:
-      contents: read
       packages: write
-    uses: ./.github/workflows/image-publish.yml
+    uses: ./.github/workflows/track-series.yml
     with:
-      mode: rolling
+      series: ${{ matrix.series }}
+      commit: ${{ inputs.commit }}

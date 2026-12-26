@@ -5,7 +5,7 @@ Environment:
   KERNEL_DIST / KERNEL_STRICT_DIST  prebuilt distributions to test (default: built for the session)
   KERNEL_PYTHON                     interpreter with Odoo's requirements (default: work/venv)
   ODOO_KERNEL_CACHE                 git cache with the upstream commit (default: work/upstream)
-  ODOO_KERNEL_LOCK                  upstream lock of the series under test (default: upstream.lock.json)
+  ODOO_KERNEL_LOCK / _SERIES        upstream lock of the series under test (default: the newest upstream/*.json)
 """
 import contextlib
 import json
@@ -24,13 +24,16 @@ import requests
 from odoo_kernel import profiles
 from odoo_kernel.build import build
 from odoo_kernel.gitsrc import GitSource
+from odoo_kernel.locks import lock_path, read_lock
 
 ROOT = Path(__file__).resolve().parents[2]
 WORK = ROOT / 'work'
 PY = os.environ.get('KERNEL_PYTHON', str(WORK / 'venv' / 'bin' / 'python'))
 CACHE = Path(os.environ.get('ODOO_KERNEL_CACHE', WORK / 'upstream'))
-LOCK = Path(os.environ.get('ODOO_KERNEL_LOCK', ROOT / 'upstream.lock.json'))
-SERIES = json.loads(LOCK.read_text())['branch']          # Odoo series under test, e.g. '20.0'
+# lock of the series under test: ODOO_KERNEL_LOCK, else upstream/<ODOO_KERNEL_SERIES>.json, else the newest series
+LOCK = Path(os.environ.get('ODOO_KERNEL_LOCK') or lock_path(os.environ.get('ODOO_KERNEL_SERIES') or None, ROOT))
+LOCK_DATA = read_lock(LOCK)
+SERIES = LOCK_DATA['branch']                              # Odoo series under test, e.g. '20.0'
 # Fixture addons: series-independent ones, plus those written for the series under test (like real custom
 # addons, kernel_demo is maintained per series: Odoo 20 replaced ir.model.access and ir.rule with ir.access)
 FIXTURE_ADDONS = f"{ROOT / 'tests' / 'fixtures' / 'addons'},{ROOT / 'tests' / 'fixtures' / f'addons-{SERIES}'}"
@@ -92,8 +95,7 @@ def installed_modules(db):
 # -- distributions ----------------------------------------------------------------------------
 @pytest.fixture(scope='session')
 def upstream():
-    lock = json.loads((ROOT / 'upstream.lock.json').read_text())
-    return GitSource(CACHE, lock['commit'], lock['repository'], lock.get('branch')).ensure()
+    return GitSource(CACHE, LOCK_DATA['commit'], LOCK_DATA['repository'], LOCK_DATA.get('branch')).ensure()
 
 
 def _dist(env, profile, upstream, tmp_path_factory):

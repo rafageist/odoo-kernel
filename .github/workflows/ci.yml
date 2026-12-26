@@ -1,33 +1,35 @@
 name: ci
 
+# Validates every supported Odoo series (one lock per series in upstream/), or one series when asked.
+# Reused by release.yml (all series) and track-upstream.yml (one series, candidate commit).
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
     inputs:
-      commit:
-        description: 'Upstream commit to test instead of the locked one'
+      series:
+        description: 'Odoo series to validate (default: every locked series)'
         type: string
         required: false
         default: ''
-      branch:
-        description: 'Upstream branch of that commit (default: the locked branch)'
+      commit:
+        description: 'Upstream commit to test instead of the locked one (needs series)'
         type: string
         required: false
         default: ''
       upgrade_from:
-        description: 'Baseline upstream commit of the upgrade test (default: previous lock)'
+        description: 'Baseline upstream commit of the upgrade test (default: previous lock of the series)'
         type: string
         required: false
         default: ''
-  workflow_call:              # used by track-upstream.yml to test a candidate upstream commit
+  workflow_call:
     inputs:
-      commit:
+      series:
         type: string
         required: false
         default: ''
-      branch:
+      commit:                 # candidate upstream commit (track-upstream.yml); needs series
         type: string
         required: false
         default: ''
@@ -42,10 +44,34 @@ permissions:
 concurrency:
   # github.workflow is the CALLING workflow when ci.yml is reused (release, track-upstream), so a
   # release validation never shares a group with a push run; only push/PR runs cancel older ones.
-  group: ci-${{ github.workflow }}-${{ github.ref }}-${{ inputs.commit }}-${{ inputs.upgrade_from }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}-${{ inputs.series }}-${{ inputs.commit }}-${{ inputs.upgrade_from }}
   cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
 
 jobs:
+  series:
+    name: Series to validate
+    runs-on: ubuntu-24.04
+    outputs:
+      list: ${{ steps.s.outputs.list }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        env:
+          REQUESTED: ${{ inputs.series }}
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          set -euo pipefail
+          all="$(bin/odoo-kernel series)"
+          if [ -n "${REQUESTED:-}" ]; then
+            python3 -c 'import json, sys; assert sys.argv[2] in json.loads(sys.argv[1]), f"series {sys.argv[2]} has no lock"' "$all" "$REQUESTED"
+            list="[\"$REQUESTED\"]"
+          else
+            [ -z "${COMMIT:-}" ] || { echo "::error::a commit override needs a series"; exit 1; }
+            list="$all"
+          fi
+          echo "series: $list"
+          echo "list=$list" >> "$GITHUB_OUTPUT"
+
   unit:
     name: Unit tests (offline)
     runs-on: ubuntu-24.04
@@ -61,13 +87,16 @@ jobs:
       - run: python -m pytest tests/unit -q
 
   build:
-    name: Build ${{ matrix.profile }} (replica ${{ matrix.replica }})
-    needs: unit
+    name: Build ${{ matrix.series }} ${{ matrix.profile }} (replica ${{ matrix.replica }})
+    needs: [series, unit]
     runs-on: ubuntu-24.04
     strategy:
       matrix:
+        series: ${{ fromJSON(needs.series.outputs.list) }}
         profile: [kernel, kernel-core, kernel-strict]
         replica: [a, b]        # two independent fetches + builds, compared by the reproducibility job
+    env:
+      ODOO_KERNEL_LOCK: upstream/${{ matrix.series }}.json
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -76,7 +105,6 @@ jobs:
       - uses: ./.github/actions/apply-lock
         with:
           commit: ${{ inputs.commit }}
-          branch: ${{ inputs.branch }}
       - name: Fetch the locked upstream commit (no cache, independent per replica)
         run: bin/odoo-kernel --cache "$RUNNER_TEMP/upstream" fetch
       - name: Build
@@ -89,25 +117,26 @@ jobs:
         run: bin/odoo-kernel --cache "$RUNNER_TEMP/upstream" verify "$RUNNER_TEMP/dist" --strict
       - uses: actions/upload-artifact@v4
         with:
-          name: build-${{ matrix.profile }}-${{ matrix.replica }}
+          name: build-${{ matrix.series }}-${{ matrix.profile }}-${{ matrix.replica }}
           path: out/
           if-no-files-found: error
 
   reproducibility:
-    name: Reproducibility ${{ matrix.profile }}
-    needs: build
+    name: Reproducibility ${{ matrix.series }} ${{ matrix.profile }}
+    needs: [series, build]
     runs-on: ubuntu-24.04
     strategy:
       matrix:
+        series: ${{ fromJSON(needs.series.outputs.list) }}
         profile: [kernel, kernel-core, kernel-strict]
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: build-${{ matrix.profile }}-a
+          name: build-${{ matrix.series }}-${{ matrix.profile }}-a
           path: a
       - uses: actions/download-artifact@v4
         with:
-          name: build-${{ matrix.profile }}-b
+          name: build-${{ matrix.series }}-${{ matrix.profile }}-b
           path: b
       - name: Compare archives and manifests byte for byte
         run: |
@@ -117,13 +146,14 @@ jobs:
           python3 -c "import json,glob; d=json.load(open([p for p in glob.glob('a/*.json') if 'BUILD-MANIFEST' not in p][0])); print(json.dumps(d, indent=1))"
 
   integration:
-    name: Integration (PostgreSQL ${{ matrix.postgres }})
-    needs: build
+    name: Integration ${{ matrix.series }} (PostgreSQL ${{ matrix.postgres }})
+    needs: [series, build]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
+        series: ${{ fromJSON(needs.series.outputs.list) }}
         postgres: ['16', '17']
     services:
       postgres:
@@ -140,34 +170,40 @@ jobs:
       PGUSER: odoo
       PGPASSWORD: odoo
       ODOO_KERNEL_CACHE: ${{ github.workspace }}/.upstream
+      ODOO_KERNEL_LOCK: upstream/${{ matrix.series }}.json
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/apply-lock
         with:
           commit: ${{ inputs.commit }}
-          branch: ${{ inputs.branch }}
       - uses: ./.github/actions/setup-odoo
         with:
           cache-dir: ${{ github.workspace }}/.upstream
       - uses: actions/download-artifact@v4
         with:
-          pattern: build-*-a
+          pattern: build-${{ matrix.series }}-*-a
           path: artifacts
       - name: Unpack distributions
+        env:
+          S: ${{ matrix.series }}
         run: |
           mkdir -p "$RUNNER_TEMP/k" "$RUNNER_TEMP/s"
-          tar -xzf artifacts/build-kernel-a/*.tar.gz -C "$RUNNER_TEMP/k"
-          tar -xzf artifacts/build-kernel-strict-a/*.tar.gz -C "$RUNNER_TEMP/s"
+          tar -xzf artifacts/build-$S-kernel-a/*.tar.gz -C "$RUNNER_TEMP/k"
+          tar -xzf artifacts/build-$S-kernel-strict-a/*.tar.gz -C "$RUNNER_TEMP/s"
           echo "KERNEL_DIST=$(ls -d "$RUNNER_TEMP"/k/*)" >> "$GITHUB_ENV"
           echo "KERNEL_STRICT_DIST=$(ls -d "$RUNNER_TEMP"/s/*)" >> "$GITHUB_ENV"
       - name: Integration tests
         run: KERNEL_PYTHON="$(which python)" python -m pytest tests/integration -m "not heavy and not browser and not upgrade" -v -ra --timeout 900
 
   browser:
-    name: Browser smoke test (Chromium, bare kernel)
-    needs: build
+    name: Browser smoke test ${{ matrix.series }} (Chromium, bare kernel)
+    needs: [series, build]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        series: ${{ fromJSON(needs.series.outputs.list) }}
     services:
       postgres:
         image: postgres:16
@@ -183,13 +219,13 @@ jobs:
       PGUSER: odoo
       PGPASSWORD: odoo
       ODOO_KERNEL_CACHE: ${{ github.workspace }}/.upstream
+      ODOO_KERNEL_LOCK: upstream/${{ matrix.series }}.json
       KERNEL_REQUIRE_BROWSER: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/apply-lock
         with:
           commit: ${{ inputs.commit }}
-          branch: ${{ inputs.branch }}
       - uses: ./.github/actions/setup-odoo
         with:
           cache-dir: ${{ github.workspace }}/.upstream
@@ -199,7 +235,7 @@ jobs:
           chrome-version: stable
       - uses: actions/download-artifact@v4
         with:
-          name: build-kernel-a
+          name: build-${{ matrix.series }}-kernel-a
           path: artifacts
       - name: Unpack distribution
         run: |
@@ -211,10 +247,14 @@ jobs:
         run: KERNEL_PYTHON="$(which python)" python -m pytest tests/integration/test_browser.py -k bare_kernel -v -ra --timeout 900
 
   upgrade:
-    name: Upgrade from the previous upstream revision
-    needs: build
+    name: Upgrade ${{ matrix.series }} from the previous upstream revision
+    needs: [series, build]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        series: ${{ fromJSON(needs.series.outputs.list) }}
     services:
       postgres:
         image: postgres:17
@@ -230,21 +270,21 @@ jobs:
       PGUSER: odoo
       PGPASSWORD: odoo
       ODOO_KERNEL_CACHE: ${{ github.workspace }}/.upstream
+      ODOO_KERNEL_LOCK: upstream/${{ matrix.series }}.json
       KERNEL_UPGRADE_FROM: ${{ inputs.upgrade_from }}
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0      # the baseline defaults to the previous value of upstream.lock.json
+          fetch-depth: 0      # the baseline defaults to the previous lock of the series in the history
       - uses: ./.github/actions/apply-lock
         with:
           commit: ${{ inputs.commit }}
-          branch: ${{ inputs.branch }}
       - uses: ./.github/actions/setup-odoo
         with:
           cache-dir: ${{ github.workspace }}/.upstream
       - uses: actions/download-artifact@v4
         with:
-          name: build-kernel-a
+          name: build-${{ matrix.series }}-kernel-a
           path: artifacts
       - name: Unpack distribution
         run: |
@@ -256,10 +296,14 @@ jobs:
           KERNEL_PYTHON="$(which python)" python -m pytest tests/integration/test_upgrade.py -v -ra -s --timeout 2400
 
   artifact-install:
-    name: Install from the release archive (clean environment)
-    needs: build
+    name: Install ${{ matrix.series }} from the release archive (clean environment)
+    needs: [series, build]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        series: ${{ fromJSON(needs.series.outputs.list) }}
     # Only the archive: no checkout, no generator, no Odoo repository. Same commands as docs/install.md.
     container: python:3.12-slim-bookworm
     services:
@@ -273,7 +317,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: build-kernel-a
+          name: build-${{ matrix.series }}-kernel-a
           path: /srv/download
       - name: Install (docs/install.md)
         working-directory: /srv/download
@@ -306,9 +350,15 @@ jobs:
         run: tail -200 /tmp/odoo.log || true
 
   image:
-    name: OCI image
-    needs: build
+    name: OCI image ${{ matrix.series }}
+    needs: [series, build]
+    strategy:
+      fail-fast: false
+      matrix:
+        series: ${{ fromJSON(needs.series.outputs.list) }}
     uses: ./.github/workflows/image.yml
+    with:
+      series: ${{ matrix.series }}
 
   package:
     name: Distribution artifacts
