@@ -1,4 +1,6 @@
 """Experimental profile kernel-strict (base + web)."""
+import json
+
 import requests
 
 from kit import Odoo, Session, installed_modules, log_problems
@@ -10,7 +12,10 @@ def test_strict_profile_with_its_conf(strict_dist, dbs, data_dir, tmp_path):
     p = odoo.init(db)
     assert p.returncode == 0, p.log[-3000:]
     assert not log_problems(p.log), log_problems(p.log)
-    assert installed_modules(db) == {'base', 'web'}
+    # base + web, plus the series addons of the series (base_report_wkhtmltox on 20.0)
+    profile = json.loads((strict_dist / 'BUILD-MANIFEST.json').read_text())['profile']
+    assert installed_modules(db) == set(profile['addons'])
+    assert {'base', 'web'} <= set(profile['addons']) and 'rpc' not in profile['addons']
     with odoo.serve(db, tmp_path / 'server.log') as url:
         s = Session(url, db)
         assert s.authenticate('admin', 'admin')['result']['uid'] == 2
