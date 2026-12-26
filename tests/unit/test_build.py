@@ -135,3 +135,28 @@ def test_init_modules(repo, kernel_profile, tmp_path):
     kept = {n: addons[n] for n in ('base', 'web', 'rpc')}
     with pytest.raises(BuildError, match='would install'):
         fresh_init_modules(replace(kernel_profile, addons=('base', 'web')), kept)
+
+
+def test_series_addons(repo, tmp_path):
+    """series_addons join the installed addons only on their series (the fake repository is 19.0)."""
+    import json as _json
+    from odoo_kernel.profiles import load
+    p = Profile('p', 'experimental', ('base', 'web'), ('base',),
+                series_addons={'20.0': ('rpc',), '19.0': ('rpc',)}, series_reason={'rpc': 'test'})
+    assert p.for_series('20.0').addons == ('base', 'web', 'rpc')
+    assert p.for_series('18.0') is p
+    meta = build_tree(p, repo, tmp_path / 'o')                 # repo is 19.0: rpc joins
+    assert meta['profile']['addons'] == ['base', 'web', 'rpc'] and (tmp_path / 'o/addons/rpc').exists()
+    assert meta['profile']['series_addons'] == {'20.0': ['rpc'], '19.0': ['rpc']}
+    only20 = Profile('p', 'experimental', ('base', 'web'), ('base',), series_addons={'20.0': ('rpc',)})
+    meta = build_tree(only20, repo, tmp_path / 'o2')
+    assert meta['profile']['addons'] == ['base', 'web'] and not (tmp_path / 'o2/addons/rpc').exists()
+    # every shipped profile adds base_report_wkhtmltox on 20.0 only (PDF rendering left base in Odoo 20)
+    for prof in available():
+        assert prof.series_addons == {'20.0': ('base_report_wkhtmltox',)}, prof.name
+        assert 'base_report_wkhtmltox' not in prof.for_series('19.0').addons
+    bad = tmp_path / 'bad.json'
+    bad.write_text(_json.dumps({'name': 'b', 'status': 'experimental', 'addons': ['base'],
+                                'server_wide_modules': ['base'], 'series_addons': {'20.0': ['rpc']}}))
+    with pytest.raises(ValueError, match='series_reason'):
+        load(str(bad))

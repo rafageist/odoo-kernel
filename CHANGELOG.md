@@ -13,6 +13,9 @@
   profile of the newest series only (from this release on: 20.0).
 - One release contains every series: 3 profiles per series, as archives and images, with per-series
   release notes.
+- Profiles: `series_addons` (with `series_reason`), installed addons that only some series have.
+  Every profile installs `base_report_wkhtmltox` on 20.0, because Odoo 20 moved PDF rendering out of
+  `base`; without it a 20.0 kernel cannot render any PDF.
 - Container: `http_interface = 0.0.0.0` in the image's default configuration and in the Compose
   example. Odoo 20 listens on 127.0.0.1 by default, which a published port cannot reach.
 - Tests: the test addon `kernel_demo` is maintained per series (Odoo 20 replaced `ir.model.access`

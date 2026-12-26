@@ -24,5 +24,13 @@
     "base",
     "rpc",
     "web"
-  ]
+  ],
+  "series_addons": {
+    "20.0": [
+      "base_report_wkhtmltox"
+    ]
+  },
+  "series_reason": {
+    "base_report_wkhtmltox": "Odoo 20 moved PDF rendering out of base into this auto_install addon (no dependencies), installed in every database of a full Odoo; 19.0 renders PDFs in base"
+  }
 }

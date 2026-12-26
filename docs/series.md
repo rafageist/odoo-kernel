@@ -56,6 +56,7 @@ files written for 19.0:
 
 | Topic | 19.0 | 20.0 |
 |---|---|---|
+| PDF rendering | in `base` | in the `auto_install` addon `base_report_wkhtmltox`, which every profile installs on 20.0 (`series_addons`, [profiles.md](profiles.md#series-addons)) |
 | Default `http_interface` | `0.0.0.0` | `127.0.0.1`. Containers must set `http_interface = 0.0.0.0`, as the image's default configuration and the Compose example do. |
 | Access rights | `ir.model.access` (CSV) plus `ir.rule` (record rules) | a single `ir.access` model: `ir.access.csv` with `operation` (for example `cru`) and an optional `domain` |
 | Attachment content over RPC | field `datas` (base64) | `datas` removed; use `raw` (base64 on write) |

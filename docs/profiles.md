@@ -11,7 +11,9 @@ A profile is a JSON file (`src/odoo_kernel/profiles/<name>.json`, or any path gi
   "addons": ["base", "web", "rpc", "..."],  // installed on a fresh database
   "support_addons": ["http_routing"],  // shipped verbatim, NOT installed by default
   "support_reason": {"http_routing": "..."},
-  "server_wide_modules": ["base", "rpc", "web"]
+  "server_wide_modules": ["base", "rpc", "web"],
+  "series_addons": {"20.0": ["base_report_wkhtmltox"]},  // installed too, on that series only
+  "series_reason": {"base_report_wkhtmltox": "..."}
 }
 ```
 
@@ -21,6 +23,8 @@ Build-time rules:
 - Support addons may not be `auto_install`: they would be installed.
 - `server_wide_modules` ⊆ `addons`.
 - Every license must be `LGPL-3`.
+- Every addon in `series_addons` needs a `series_reason`. When building a series, its
+  `series_addons` join `addons`, and every rule above applies to the result.
 
 The build also works out **`init_modules`**: the smallest `-i` list that makes a fresh database
 install exactly `addons`, with auto-install doing the rest. It then checks that the shipped set would
@@ -33,7 +37,19 @@ and in `KERNEL-NOTICE.md`.
 | `kernel-core` | experimental | `-i base` | `base`, `web`, `rpc` |
 | `kernel-strict` | experimental | `-i base`, run with `-c odoo-kernel.conf` | `base`, `web` |
 
-All three ship `http_routing` as a support addon, plus the four category placeholders.
+All three ship `http_routing` as a support addon, plus the four category placeholders. On **20.0**
+all three also install `base_report_wkhtmltox` (see *Series addons*).
+
+## Series addons
+
+Some functionality moves between addons from one Odoo series to the next. `series_addons` keeps a
+profile's functionality the same on every series, without patching Odoo:
+
+**`base_report_wkhtmltox`** (20.0): Odoo 20 moved PDF rendering out of `base` into this addon. It is
+`auto_install`, has no dependencies, and a full Odoo installs it in every database. Without it, a 20.0
+kernel answers every PDF report with *Unable to find the pdf engine on this system*. On 19.0, `base`
+renders PDFs itself, and the addon does not exist. Being `auto_install`, it does not change the `-i`
+list.
 
 ## `kernel` (stable, default)
 

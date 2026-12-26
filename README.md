@@ -21,7 +21,8 @@ other addon physically absent. Distributions are published as source archives an
 | `kernel-strict` | experimental | `-i base`, `-c odoo-kernel.conf` | `base`, `web` |
 
 All profiles also ship `http_routing` (not installed) and four generated, never-installable category
-placeholders. Details: [docs/profiles.md](docs/profiles.md).
+placeholders. On Odoo 20.0 they also install `base_report_wkhtmltox`, which holds PDF rendering since
+20.0. Details: [docs/profiles.md](docs/profiles.md).
 
 ## Deploy
 

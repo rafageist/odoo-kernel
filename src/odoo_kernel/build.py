@@ -152,6 +152,8 @@ def fresh_init_modules(profile: Profile, kept: dict) -> list[str]:
 
 def build_tree(profile: Profile, src: GitSource, dest: Path, *, branch: str | None = None) -> dict:
     """Write the distribution into the (new, empty) directory dest; return the manifest."""
+    series = series_of(src)
+    profile = profile.for_series(series)
     all_addons = load_addons(src)
     placeholders.check_prefix_unused(all_addons)
     missing = [a for a in profile.shipped if a not in all_addons]
@@ -215,7 +217,6 @@ def build_tree(profile: Profile, src: GitSource, dest: Path, *, branch: str | No
         d.mkdir(parents=True)
         (d / '__manifest__.py').write_text(placeholders.manifest_text(ph))
 
-    series = series_of(src)
     ts = src.commit_timestamp()
     date = src.commit_date()
     meta = {
