@@ -5,7 +5,7 @@ distribution directory (and a deterministic archive) that contains only the fram
 of a profile. It never edits an upstream file.
 
 ```
-upstream.lock.json ──► GitSource (git cache, shallow fetch by SHA, no checkout needed)
+upstream/<series>.json ──► GitSource (git cache, shallow fetch by SHA, no checkout needed)
                             │
 profile (JSON) ─────────────┤
                             ▼

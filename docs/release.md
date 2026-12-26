@@ -1,6 +1,8 @@
 # Release process (maintainers)
 
-Releases are cut from `main`, at the upstream commit in `upstream.lock.json` at that moment.
+Releases are cut from `main`, with every locked series at the commit of its lock
+(`upstream/<series>.json`) at that moment. One tag releases all series: three profiles per series,
+each as an archive and an image.
 
 ## 1. Dry run
 
@@ -39,8 +41,8 @@ Nothing is announced yet. `latest` and the other moving tags still point at the 
 Review the draft, then publish it in the GitHub UI. *release-publish* then:
 - checks the assets against `SHA256SUMS`
 - checks that every digest in `images.json` exists
-- points the moving tags (`<version>-<series>-<profile>`, `<series>-<profile>`, `19.0`, `latest`) at
-  those digests
+- points the moving tags at those digests: `<version>-<series>-<profile>`, `<series>-<profile>`,
+  `<series>`, and `latest` for the default profile of the newest series
 
 ## If something fails
 

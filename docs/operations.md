@@ -46,7 +46,8 @@ To recover from a lost host:
 ## Upgrade
 
 An upgrade replaces the distribution (a new image digest, or a new archive) and then updates the
-database schema and data with `-u all`. Upgrades are supported **within one Odoo series** (19.0):
+database schema and data with `-u all`. Upgrades are supported **within one Odoo series** (for
+example 20.0 to a newer 20.0):
 - to a newer upstream revision (rolling or stable image)
 - to a newer generator version of the same series
 

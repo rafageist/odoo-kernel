@@ -12,15 +12,21 @@ bin/odoo-kernel check-path DIST EXT [EXT...]
 bin/odoo-kernel analyze DIST | survey-imports | survey-module-refs | profiles
 ```
 
-Global options: `--cache DIR` (env `ODOO_KERNEL_CACHE`, default `work/upstream`) and `--lock FILE`
-(env `ODOO_KERNEL_LOCK`, default `upstream.lock.json`). `build` also accepts `--commit` and
+Global options:
+- `--cache DIR` (env `ODOO_KERNEL_CACHE`, default `work/upstream`)
+- `--series S` (env `ODOO_KERNEL_SERIES`): use `upstream/<S>.json`. The default is the newest locked
+  series; `odoo-kernel series` lists them.
+- `--lock FILE` (env `ODOO_KERNEL_LOCK`): an explicit lock file, which overrides `--series`.
+
+`build` also accepts `--commit` and
 `--repository` instead of the lock file. `bin/odoo-kernel` runs from a checkout; `pip install .`
 installs the `odoo-kernel` command.
 
 ## Upstream lock
 
-`upstream.lock.json` pins repository, branch (informational) and commit. Moving to a new upstream
-commit is a reviewed change of this file. Nothing ever floats on a branch name.
+`upstream/<series>.json` pins repository, branch (equal to the series, checked) and commit, one file
+per supported series ([series.md](series.md)). Moving to a new upstream commit is a validated change
+of that file. Nothing ever floats on a branch name.
 
 ## Steps of `build`
 
@@ -44,7 +50,7 @@ commit is a reviewed change of this file. Nothing ever floats on a branch name.
    - `<name>.BUILD-MANIFEST.json`
 
 Distribution name: `odoo-kernel-<series>-<profile>-<commit date>-<sha12>`, for example
-`odoo-kernel-19.0-kernel-<YYYYMMDD>-<first 12 hex digits of the commit>`.
+`odoo-kernel-<series>-kernel-<YYYYMMDD>-<first 12 hex digits of the commit>`.
 
 ## Build manifest (`BUILD-MANIFEST.json`, schema `odoo-kernel/build-manifest/v1`)
 
@@ -94,39 +100,46 @@ manifest and `SHA256SUMS`. It identifies the tree content independently of the a
 
 ## Continuous integration (`.github/workflows/`)
 
+Every job after `unit` runs once per locked series. The `series` job takes the list from
+`odoo-kernel series`, or from the `series` input when one series is asked for. Artifacts are named
+by series (`build-<series>-<profile>-<replica>`).
+
 | Workflow / job | What it does |
 |---|---|
 | `ci.yml` › `unit` | offline unit tests on Python 3.10, 3.12, 3.13 |
-| `ci.yml` › `build` | {kernel, kernel-core, kernel-strict} × {replica a, b}: independent fetch, build, idempotency, `verify --strict`, archive artifact |
+| `ci.yml` › `build` | series × {kernel, kernel-core, kernel-strict} × {replica a, b}: independent fetch, build, idempotency, `verify --strict`, archive artifact |
 | `ci.yml` › `reproducibility` | byte comparison of replica a/b archives and manifests |
 | `ci.yml` › `integration` | PostgreSQL 16 and 17 services; upstream `requirements.txt` (with python-ldap); light integration suite against the built artifacts |
 | `ci.yml` › `browser` | Chrome via `browser-actions/setup-chrome`; one bare-kernel smoke test through DevTools (login, list, form, save, no JS errors); a missing browser fails the job. The HttpCase test (`kernel_smoke`) is kept for manual runs only. |
-| `ci.yml` › `upgrade` | upgrade test from the previous upstream revision (input `upgrade_from`, else the previous value of `upstream.lock.json`): users, records, filestore, chatter, `kernel_demo`, official `contacts`/`project`/`calendar`, `-u all`, then the rollback path |
+| `ci.yml` › `upgrade` | upgrade test from the previous upstream revision of the same series (input `upgrade_from`, else the previous lock of that series in the history): users, records, filestore, chatter, `kernel_demo`, official `contacts`/`project`/`calendar`, `-u all`, then the rollback path |
 | `ci.yml` › `artifact-install` | installs the `kernel` archive in a clean `python:3.12-slim-bookworm` container with only the archive, following [install.md](install.md) |
 | `ci.yml` › `image` (`image.yml`) | builds the image of every profile from its verified archive; content checks for all; full Compose deployment for `kernel` (custom addon, filestore persistence, PDF, backup and restore) |
 | `ci.yml` › `package` | collects the archives, digests and manifests as one artifact (30 days); **no release is created** |
 | `compat.yml` | weekly, on demand, and on changes to the lock/src/tests: heavy official addons and the full community addons path |
-| `track-upstream.yml` | daily: follows the upstream branch (see below) |
+| `track-upstream.yml` › `track-series.yml` | daily: follows the upstream branch of every series, each separately (see below) |
 | `release.yml` | on a `v<version>` tag: validation, assets, images (immutable tags), **draft** release; manual dry run ([release.md](release.md)) |
 | `release-publish.yml` | when a release is published: verifies assets and digests, sets the stable moving tags |
 | `image-publish.yml` | reusable: pushes images (rolling or release tags) with SBOM and provenance |
 
-`ci.yml` and `compat.yml` are also reusable (`workflow_call` with an optional `commit` input). The
-`apply-lock` action then writes that commit into the workspace's lock before anything reads it.
+`ci.yml` and `compat.yml` are also reusable (`workflow_call` with optional `series` and `commit`
+inputs; a commit needs a series). The `apply-lock` action then writes that commit into the
+workspace's lock of the series before anything reads it.
 
 ## Tracking upstream
 
-`track-upstream.yml` runs every day at 04:23 UTC. It can also be started by hand, with an optional
-commit.
+`track-upstream.yml` runs every day at 04:23 UTC. It can also be started by hand, for one series and
+optionally one commit. It runs `track-series.yml` once per locked series, one series at a time, and
+each series is isolated from the others:
 
-1. `detect`: `git ls-remote` of the locked branch (nothing is downloaded). If the head equals the
+1. `detect`: `git ls-remote` of the series branch (nothing is downloaded). If the head equals the
    lock, the run ends.
 2. `ci` and `compat`: the full CI and the compatibility suite run against the candidate commit;
    the upgrade test upgrades a database from the locked commit to the candidate.
-3. `promote` (only if both are green): commits the new `upstream.lock.json` to `main` as
+3. `promote` (only if both are green): commits the new `upstream/<series>.json` to `main` as
    `github-actions[bot]`, with the upstream compare link and the validating run in the message.
 4. `report-failure` (if anything failed): opens, or comments on, the issue *Upstream tracking is
-   blocked*. The lock stays on the last good commit and the next day's run tries the new head again.
+   blocked (<series>)*. The lock stays on the last good commit and the next day's run tries the new
+   head again.
 
 Pushes made with the workflow token do not trigger other workflows; that is intended, because the
 commit was validated before it was pushed. The run's `package` job holds the distribution archives

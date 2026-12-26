@@ -4,10 +4,13 @@ A deterministic generator of **minimal, unmodified Odoo Community distributions*
 plus a small set of technical addons, taken byte for byte from one exact upstream commit, with every
 other addon physically absent. Distributions are published as source archives and as OCI images.
 
-- **Upstream revision:** [`upstream.lock.json`](upstream.lock.json) is the single source of truth: the
-  Odoo series and the exact commit. A daily workflow moves it to each new upstream head once that head
-  passes the full validation. Every archive and image records its commit in `BUILD-MANIFEST.json`.
-- **Status:** generator 0.1.0, not yet released.
+- **Odoo series:** every series with a lock in [`upstream/`](upstream) (`upstream/<series>.json`),
+  built from this one branch ([series.md](docs/series.md)).
+- **Upstream revision:** each lock is the single source of truth for its series: the exact commit.
+  A daily workflow moves each lock to the new upstream head of its series once that head passes the
+  full validation. Every archive and image records its commit in `BUILD-MANIFEST.json`.
+- **Status:** see the [releases](https://github.com/rafageist/odoo-kernel/releases) and the
+  [changelog](CHANGELOG.md).
 
 ## Profiles
 
@@ -65,12 +68,14 @@ against 1.1 GB for the full upstream tree.
 ## Generator
 
 ```
-bin/odoo-kernel fetch                                      # commit of upstream.lock.json into work/upstream
+bin/odoo-kernel series                                     # locked Odoo series, e.g. ["19.0", "20.0"]
+bin/odoo-kernel --series 20.0 fetch                        # commit of upstream/20.0.json into work/upstream
 bin/odoo-kernel build --out dist/kernel --archive-dir dist/out
 bin/odoo-kernel verify dist/kernel                         # integrity + byte identity with upstream
 ```
 
-- [Architecture](docs/architecture.md), [profiles](docs/profiles.md), [build process and CI](docs/build.md)
+- [Architecture](docs/architecture.md), [profiles](docs/profiles.md), [Odoo series](docs/series.md),
+  [build process and CI](docs/build.md)
 - [Addon compatibility contract](docs/compatibility.md), [limitations](docs/limitations.md)
 - [Release process](docs/release.md)
 - Reports: [01 feasibility](docs/reports/01-feasibility.md), [02 generator](docs/reports/02-generator.md),

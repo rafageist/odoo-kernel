@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.2.0 (unreleased)
+
+- **Odoo 20.0**, next to 19.0, from the same `main` branch. Each series has its own lock,
+  `upstream/<series>.json` (19.0 moved there from `upstream.lock.json`). The set of locks is the set of
+  supported series ([docs/series.md](docs/series.md)).
+- CLI: `--series` (env `ODOO_KERNEL_SERIES`; default: the newest locked series) and
+  `odoo-kernel series`, which lists the locked series.
+- CI, the compatibility suite, the daily tracking, the images and the release run once per series.
+  Tracking is isolated per series, and the upgrade test stays within one series.
+- Image tags: every series gets `<series>-<profile>` and `<series>`; `latest` goes to the default
+  profile of the newest series only (from this release on: 20.0).
+- One release contains every series: 3 profiles per series, as archives and images, with per-series
+  release notes.
+- Container: `http_interface = 0.0.0.0` in the image's default configuration and in the Compose
+  example. Odoo 20 listens on 127.0.0.1 by default, which a published port cannot reach.
+- Tests: the test addon `kernel_demo` is maintained per series (Odoo 20 replaced `ir.model.access`
+  and `ir.rule` with `ir.access`). Other tests follow Odoo 20's attachment, binary-value and API-key
+  changes, and to the typed system-parameter methods. These changes are listed for addon developers in
+  docs/series.md.
+
 ## 0.1.0 (2026-12-24)
 
 - Generator package `odoo_kernel` (standard library only) and the `odoo-kernel` CLI: fetch, build,

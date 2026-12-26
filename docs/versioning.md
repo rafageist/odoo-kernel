@@ -5,7 +5,7 @@ Three independent coordinates identify what you run:
 | Coordinate | Example | Where it is defined |
 |---|---|---|
 | **Generator version** | `0.1.0` | SemVer of odoo-kernel (`pyproject.toml`); git tag `v0.1.0` |
-| **Upstream revision** | Odoo `19.0` at one exact commit | `upstream.lock.json` (never a branch name) |
+| **Upstream revision** | Odoo series (`19.0`, `20.0`) at one exact commit | `upstream/<series>.json`, one lock per supported series (never a branch name); see [series.md](series.md) |
 | **Profile** | `kernel`, `kernel-core`, `kernel-strict` | `src/odoo_kernel/profiles/*.json` |
 
 The generator version changes when the tool, the profiles or the packaging change. The upstream
@@ -19,7 +19,7 @@ Each archive and image carries one id, recorded in its `BUILD-MANIFEST.json`
 
 ```
 odoo-kernel-<series>-<profile>-<upstream commit date YYYYMMDD>-<first 12 hex digits of the commit>
-odoo-kernel-19.0-kernel-20261224-<sha12>
+odoo-kernel-20.0-kernel-20261226-<sha12>
 ```
 
 The same id always means the same upstream content and the same generated files. The generator
@@ -40,11 +40,11 @@ Image: `ghcr.io/rafageist/odoo-kernel`
 
 | Kind | Tag | Mutable? |
 |---|---|---|
-| Stable release | `<version>-<series>-<profile>-<date>-<sha12>`, e.g. `0.1.0-19.0-kernel-20261224-<sha12>` | **never** |
-| Stable, latest revision of a release line | `<version>-<series>-<profile>`, e.g. `0.1.0-19.0-kernel` | moves on re-release of that version line |
-| Stable, latest release | `<series>-<profile>`, e.g. `19.0-kernel`; default profile also `19.0` and `latest` | moves with every release |
+| Stable release | `<version>-<series>-<profile>-<date>-<sha12>`, e.g. `0.2.0-20.0-kernel-20261226-<sha12>` | **never** |
+| Stable, latest revision of a release line | `<version>-<series>-<profile>`, e.g. `0.2.0-20.0-kernel` | moves on re-release of that version line |
+| Stable, latest release | `<series>-<profile>`, e.g. `20.0-kernel`; default profile also `<series>` (`19.0`, `20.0`); `latest` only for the default profile of the **newest** series | moves with every release |
 | Rolling validated build | `rolling-<series>-<profile>-<date>-<sha12>-g<generator commit>` | **never** |
-| Rolling, latest validated build | `rolling-<series>-<profile>`, e.g. `rolling-19.0-kernel` | moves daily |
+| Rolling, latest validated build | `rolling-<series>-<profile>`, e.g. `rolling-20.0-kernel` | moves daily |
 
 - **Stable** images come from a reviewed GitHub release of the generator (tag `v<version>`).
 - **Rolling** images come from the daily upstream tracking: the upstream commit passed the full
@@ -58,7 +58,7 @@ A tag is a name; a digest (`sha256:…`) is the content. For production, pin the
 registry can never change. Keep the immutable tag next to it, because it is readable:
 
 ```
-ghcr.io/rafageist/odoo-kernel:0.1.0-19.0-kernel-20261224-<sha12>@sha256:<digest>
+ghcr.io/rafageist/odoo-kernel:0.2.0-20.0-kernel-20261226-<sha12>@sha256:<digest>
 ```
 
 When both are given, Docker pulls by digest and ignores the tag.

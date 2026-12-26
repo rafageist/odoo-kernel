@@ -23,9 +23,17 @@ production, pin its digest.
 | PDF reports | wkhtmltopdf 0.12.6.1 (patched Qt), checksum-pinned |
 | Database | external PostgreSQL (the image contains only the client tools) |
 
-The image's own `odoo.conf` sets `addons_path = /mnt/extra-addons` and `data_dir = /var/lib/odoo`,
-plus the profile's `server_wide_modules`. An empty `/mnt/extra-addons` only produces a warning
-(`invalid addons directory ... skipped`).
+The image's own `odoo.conf` sets `addons_path = /mnt/extra-addons`, `data_dir = /var/lib/odoo` and
+`http_interface = 0.0.0.0`, plus the profile's `server_wide_modules`. An empty `/mnt/extra-addons`
+only produces a warning (`invalid addons directory ... skipped`).
+
+**If you mount your own configuration file, keep `http_interface = 0.0.0.0`.** Odoo 20 listens on
+`127.0.0.1` by default, which a published port cannot reach. The server then looks healthy from
+inside the container (its health check passes) but does not answer from outside. 19.0 listens on
+every interface by default, so the line is harmless there.
+
+Images exist for every supported series ([series.md](series.md)): choose the series in the tag
+(`20.0-kernel`, `19.0-kernel`, …) and pin the digest ([versioning.md](versioning.md)).
 
 ## Database connection
 

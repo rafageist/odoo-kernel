@@ -31,12 +31,12 @@ declare.
 ```
 my_addon/
   __init__.py                 from . import models
-  __manifest__.py             {'name': 'My Addon', 'version': '19.0.1.0.0', 'depends': ['mail'],
-                               'data': ['security/ir.model.access.csv', 'views/my_views.xml'],
+  __manifest__.py             {'name': 'My Addon', 'version': '20.0.1.0.0', 'depends': ['mail'],
+                               'data': ['security/ir.access.csv', 'views/my_views.xml'],
                                'license': 'LGPL-3'}
   models/__init__.py
   models/my_model.py          class MyModel(models.Model): _name = 'my.model'; _inherit = ['mail.thread']
-  security/ir.model.access.csv
+  security/ir.access.csv      (19.0: ir.model.access.csv, plus ir.rule records)
   views/my_views.xml
   tests/__init__.py
   tests/test_my_model.py
@@ -45,9 +45,14 @@ my_addon/
 The image provides `odoo scaffold`:
 `docker run --rm -v "$PWD:/w" --entrypoint odoo <image> scaffold my_addon /w`.
 
-The repository's fixture `tests/fixtures/addons/kernel_demo` is a complete example: a model,
-security groups, access rules, record rules, views, a menu and tests. It is installed and tested on
-every CI run.
+Use the series prefix of the distribution you deploy in `version` (`20.0.x.y.z` on 20.0); a version
+with another series' prefix marks the addon not installable. Odoo 20 changed several APIs that addons
+and integrations use, such as access rights, attachments and binary values over RPC
+([series.md](series.md#differences-found-between-190-and-200)).
+
+The repository's fixtures `tests/fixtures/addons-19.0/kernel_demo` and `tests/fixtures/addons-20.0/kernel_demo`
+are complete examples: a model, security groups, access rights with record rules (19.0) or domains
+(20.0), views, a menu and tests. They are installed and tested on every CI run.
 
 ## Running your tests
 

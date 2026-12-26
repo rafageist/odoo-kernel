@@ -89,6 +89,7 @@ def project(tmp_path_factory):
     (d / '.env').write_text(f'ODOO_KERNEL_IMAGE={IMAGE}\nDB_PASSWORD=db-test-password\nODOO_PORT={port}\n')
     prj = Project(d, port)
     prj.content_field = content_field
+    prj.series = series
     prj.compose('up', '-d', '--wait', 'db')
     yield prj
     prj.compose('down', '-v', '--remove-orphans', check=False)
@@ -149,7 +150,8 @@ def test_deploy_operate_backup_restore(project, tmp_path):
     assert base64.b64decode(binary_content(datas)) == payload
 
     # PDF report (wkhtmltopdf inside the image; report.url as documented in docs/container.md)
-    prj.call(DB, 'ir.config_parameter', 'set_param', 'report.url', 'http://127.0.0.1:8069')
+    set_str = 'set_param' if prj.series == '19.0' else 'set_str'      # Odoo 20: typed set_str/set_int/...
+    prj.call(DB, 'ir.config_parameter', set_str, 'report.url', 'http://127.0.0.1:8069')
     s = requests.Session()
     r = s.post(prj.url + '/web/session/authenticate', timeout=60, json={
         'jsonrpc': '2.0', 'method': 'call', 'params': {'db': DB, 'login': 'admin', 'password': 'admin'}})
