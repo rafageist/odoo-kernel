@@ -187,9 +187,12 @@ def test_one_time_migration_script(repo, kernel_profile, tmp_path, monkeypatch, 
     assert transforms.MIGRATION_PATH in gen and 'one-time migration' in gen[transforms.MIGRATION_PATH]['purpose']
     script = (out / transforms.MIGRATION_PATH).read_text()
     assert script == transforms.MIGRATION_SCRIPT and transforms.MIGRATION_PATH in (out / 'KERNEL-NOTICE.md').read_text()
-    fake_odoo = types.ModuleType('odoo')
-    fake_odoo.__file__ = str(out / 'odoo' / '__init__.py')
+    fake_odoo, fake_release = types.ModuleType('odoo'), types.ModuleType('odoo.release')
+    fake_odoo.__file__ = None                                  # a namespace package, as in Odoo 19 and 20
+    fake_release.__file__ = str(out / 'odoo' / 'release.py')
+    fake_odoo.release = fake_release
     monkeypatch.setitem(sys.modules, 'odoo', fake_odoo)
+    monkeypatch.setitem(sys.modules, 'odoo.release', fake_release)
     env = _Env({'base.module_web_studio': 'uninstalled', 'base.module_payment_sepa_direct_debit': 'uninstalled'})
     exec(compile(script, transforms.MIGRATION_PATH, 'exec'), {'env': env})
     first = json.loads(capsys.readouterr().out.split('odoo-kernel migration: ', 1)[1])

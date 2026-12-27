@@ -225,9 +225,9 @@ MIGRATION_SCRIPT = """\
 import json
 import os
 
-import odoo
+from odoo import release as _release      # odoo is a namespace package: no odoo.__file__
 
-_root = os.path.dirname(os.path.dirname(os.path.abspath(odoo.__file__)))
+_root = os.path.dirname(os.path.dirname(os.path.abspath(_release.__file__)))
 with open(os.path.join(_root, 'BUILD-MANIFEST.json'), encoding='utf-8') as _f:
     _meta = json.load(_f)
 _xids = sorted({x for t in _meta.get('transformations', []) for x in t.get('removed_xml_ids', [])})
