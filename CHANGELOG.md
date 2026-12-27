@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0 (unreleased)
+## 0.3.0 (2026-12-27)
 
 - **Odoo Enterprise commercial promotions are removed at build time**, on 19.0 and 20.0, by
   deterministic transformations of three upstream files
