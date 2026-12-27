@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.3.1 (unreleased)
+
+- **Fix of an Odoo 20.0 defect: tours over plain HTTP.**
+  - The cause is upstream: `web_tour/static/src/tour_helpers/tour_helpers_clipboard.js` reads
+    `navigator.clipboard.writeText` when the module loads. Browsers define `navigator.clipboard` only
+    in secure contexts (HTTPS or localhost), so on `http://<address>` the module throws.
+    `TourInteractive` is then never defined and the first tour after login fails with
+    "Cannot destructure property 'TourInteractive'".
+  - The build replaces that one line with `navigator.clipboard?.writeText`: a declared, deterministic
+    transformation of category `upstream-fix` ([docs/upstream-fixes.md](docs/upstream-fixes.md)).
+  - 19.0 does not have the file and is unchanged.
+- New transformation kind `replace-text`. It requires the exact original text the expected number of
+  times, so the build fails when upstream changes or fixes it. Every manifest `transformations[]`
+  record now has a `category`, `enterprise-promotion` or `upstream-fix`, and the notice and docs say
+  that the retained upstream files are byte-identical except these two documented kinds.
+- No database step is needed: the fix is in a static asset, and the web client loads it on the next
+  page load after the update.
+
 ## 0.3.0 (2026-12-27)
 
 - **Odoo Enterprise commercial promotions are removed at build time**, on 19.0 and 20.0, by

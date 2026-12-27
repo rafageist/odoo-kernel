@@ -41,6 +41,8 @@ of that file. Nothing ever floats on a branch name.
    series (`transforms.py`, [enterprise-promotions.md](enterprise-promotions.md)). The build first
    searches every file of the commit for references to what is removed. It fails if the files no
    longer match what the transformations expect, or if anything depends on what they remove.
+   The same step applies the declared fixes of upstream defects (exact text replacements,
+   [upstream-fixes.md](upstream-fixes.md)); the build fails if the original text is gone.
 6. **Generate the placeholders** required by the kept addons' data files (none since 0.3.0).
 7. **Write the generated files** (`odoo-kernel.conf`, `KERNEL-NOTICE.md`) and **normalize metadata**:
    mode 0644/0755 from git, mtime = commit time.
@@ -69,7 +71,7 @@ v1 manifests (0.1.0, 0.2.0), which have neither.
 | `profile` | the profile as used |
 | `addons[]` | name, path, version, license, author, `role` (installed/support), upstream tree id |
 | `placeholders[]` | addon, category, xmlid, `referenced_by`, `upstream_providers` (empty since 0.3.0) |
-| `transformations[]` | per transformed file: path, addon, kind, purpose, original and resulting `git_blob`/`sha256`, removed and preserved XML ids or removed elements and affected views ([enterprise-promotions.md](enterprise-promotions.md#recorded-in-the-build-manifest)) |
+| `transformations[]` | per transformed file: path, addon, kind, category (`enterprise-promotion` or `upstream-fix`, since 0.3.1), purpose, original and resulting `git_blob`/`sha256`, removed and preserved XML ids or removed elements and affected views ([enterprise-promotions.md](enterprise-promotions.md#recorded-in-the-build-manifest)) |
 | `excluded` | upstream addon count, excluded count, excluded `odoo/addons` entries |
 | `generated_files[]` | path, sha256, purpose |
 | `files[]` | **every** file: path, size, mode, sha256, `origin` (upstream/transformed/generated), `git_blob` for upstream and transformed files, `upstream_git_blob` for transformed files |
@@ -155,7 +157,9 @@ An upstream change to the files of the Enterprise-promotion transformations fail
 step 2 and blocks the lock the same way: a new, removed or changed Enterprise app record, a changed
 view fragment, or a new reference to something removed. The `ci` logs show the reason. Fixing it
 means reviewing the change and updating `transforms.py`
-([enterprise-promotions.md](enterprise-promotions.md)).
+([enterprise-promotions.md](enterprise-promotions.md)). An upstream fix fails the same way when its
+original text changes or upstream fixes the defect: then the fix is removed from `SPECS`
+([upstream-fixes.md](upstream-fixes.md)).
 
 Pushes made with the workflow token do not trigger other workflows; that is intended, because the
 commit was validated before it was pushed. The run's `package` job holds the distribution archives

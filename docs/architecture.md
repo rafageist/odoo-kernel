@@ -27,7 +27,7 @@ profile (JSON) ─────────────┤
 | `gitsrc.py` | Read-only access to one commit through the git CLI: `ls-tree`, `cat-file --batch`, `archive`, `grep`. Fetches by SHA when the commit is missing. |
 | `manifests.py` | Addon manifests at the commit; dependency closure; Odoo's two auto-install rules (fresh database and existing database) |
 | `profiles.py` + `profiles/*.json` | Profile definitions (§ [profiles.md](profiles.md)) |
-| `transforms.py` | Deterministic transformations that remove Odoo Enterprise commercial promotions; their per-series lists and safety checks (§ [enterprise-promotions.md](enterprise-promotions.md)) |
+| `transforms.py` | Deterministic transformations of upstream files: removal of Odoo Enterprise commercial promotions and minimal fixes of upstream defects; their per-series lists and safety checks (§ [enterprise-promotions.md](enterprise-promotions.md), [upstream-fixes.md](upstream-fixes.md)) |
 | `placeholders.py` | Works out and validates the category placeholders |
 | `build.py` | Export, invariant checks, generated files, manifest, idempotent output |
 | `archive.py` | Deterministic tar/tar.gz |

@@ -6,7 +6,8 @@ dialog. A kernel is meant to contain nothing it does not need, so the generator 
 promotions **at build time**, with a few deterministic transformations of the upstream files.
 
 All retained upstream files are byte-identical to the upstream commit **except** the files of
-these transformations. Nothing is hidden at runtime: there is no extra addon, no hook, no CSS, and
+these transformations and of the fixes of upstream defects described in
+[upstream-fixes.md](upstream-fixes.md). Nothing is hidden at runtime: there is no extra addon, no hook, no CSS, and
 no periodic cleanup of the database. The code is in `src/odoo_kernel/transforms.py`.
 
 ## What is transformed

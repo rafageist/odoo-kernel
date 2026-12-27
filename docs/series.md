@@ -44,10 +44,10 @@ To add a series:
 1. Add `upstream/<series>.json` with the head commit of the upstream branch.
 2. Add the series to `SPECS` in `src/odoo_kernel/transforms.py`: the explicit list of Enterprise app
    records to remove and to preserve, after checking references across all Community addons of the
-   series ([enterprise-promotions.md](enterprise-promotions.md)). Without it the build refuses the
-   series.
+   series ([enterprise-promotions.md](enterprise-promotions.md)), and the fixes of upstream defects
+   the series needs ([upstream-fixes.md](upstream-fixes.md)). Without it the build refuses the series.
 3. Push. CI validates the new series with everything above.
-4. If something fails, adapt the tests, never Odoo (beyond the declared promotion removals). Test addons that use APIs that changed between
+4. If something fails, adapt the tests, never Odoo (beyond the declared promotion removals and upstream fixes). Test addons that use APIs that changed between
    series live in `tests/fixtures/addons-<series>/`; the series-independent ones live in
    `tests/fixtures/addons/`.
 

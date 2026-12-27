@@ -56,7 +56,9 @@ def shell_result(odoo, db, code):
 
 def test_distribution_declares_exactly_the_transformations(dist, manifest):
     tr = {t['path']: t for t in manifest['transformations']}
-    assert set(tr) == {DATA, VIEWS, SETTINGS}                 # the kernel profile ships base_setup
+    fixes = {s.path for s in transforms.SPECS[SERIES] if s.category == 'upstream-fix'}
+    assert set(tr) == {DATA, VIEWS, SETTINGS} | fixes        # the kernel profile ships base_setup and web_tour
+    assert {t['category'] for t in tr.values() if t['path'] in (DATA, VIEWS, SETTINGS)} == {'enterprise-promotion'}
     assert {f['path'] for f in manifest['files'] if f['origin'] == 'transformed'} == set(tr)
     assert {x.removeprefix('base.module_') for x in tr[DATA]['removed_xml_ids']} == REMOVED
     assert {x.removeprefix('base.module_') for x in tr[DATA]['preserved_xml_ids']} == PRESERVED

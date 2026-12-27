@@ -120,7 +120,8 @@ def notes(version: str, manifests: dict, images: list) -> str:
              'Odoo Community series in this release: ' + ', '.join(f'`{s}`' for s in manifests) + '. '
              'Every upstream file is byte-identical to the upstream commit of its series, except the declared, '
              'deterministic transformations that remove Odoo Enterprise commercial promotions '
-             '(docs/enterprise-promotions.md); see each BUILD-MANIFEST.json.', '']
+             '(docs/enterprise-promotions.md) or fix an upstream defect (docs/upstream-fixes.md); '
+             'see each BUILD-MANIFEST.json.', '']
     for series, by_profile in manifests.items():
         up = next(iter(by_profile.values()))['upstream']
         lines += [f'## Odoo {series}', '',

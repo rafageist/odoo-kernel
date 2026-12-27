@@ -4,7 +4,8 @@ A deterministic generator of **minimal Odoo Community distributions**: the Odoo 
 small set of technical addons, taken from one exact upstream commit, with every other addon
 physically absent. All retained upstream files are byte-identical to that commit, except for a few
 documented, deterministic transformations that remove Odoo Enterprise commercial promotions
-([enterprise-promotions.md](docs/enterprise-promotions.md)). Distributions are published as source
+([enterprise-promotions.md](docs/enterprise-promotions.md)) or fix an upstream defect that breaks a
+kernel feature ([upstream-fixes.md](docs/upstream-fixes.md)). Distributions are published as source
 archives and as OCI images.
 
 - **Odoo series:** every series with a lock in [`upstream/`](upstream) (`upstream/<series>.json`),
@@ -54,10 +55,11 @@ docker compose up -d
 - **Verbatim upstream, except declared transformations.** `BUILD-MANIFEST.json` lists every file
   with its sha256, its origin and its git blob id. Upstream files are byte-identical to the commit.
   The only exceptions are the files transformed to remove Odoo Enterprise commercial promotions
-  (Enterprise apps in Apps, their Upgrade buttons, an Enterprise-only setting). Each of those is
-  recorded with its original and resulting hashes, the XML ids it affects and its purpose, and
-  `verify` applies the transformation again to check it
-  ([enterprise-promotions.md](docs/enterprise-promotions.md)). Only a few files are generated, and all
+  (Enterprise apps in Apps, their Upgrade buttons, an Enterprise-only setting), and the files of a
+  few minimal fixes of upstream defects (on 20.0, the tours over plain HTTP). Each of those is
+  recorded with its original and resulting hashes, what it affects and its purpose, and `verify`
+  applies the transformation again to check it ([enterprise-promotions.md](docs/enterprise-promotions.md),
+  [upstream-fixes.md](docs/upstream-fixes.md)). Only a few files are generated, and all
   are declared: `KERNEL-NOTICE.md`, `odoo-kernel.conf`, `BUILD-MANIFEST.json`, `SHA256SUMS` and a
   one-time migration script for databases created with an earlier distribution.
 - **Deterministic and reproducible.** The same commit, profile and generator version give the same

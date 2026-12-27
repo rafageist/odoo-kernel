@@ -1,4 +1,11 @@
-"""Deterministic build-time transformations that remove Odoo Enterprise commercial promotions.
+"""Deterministic build-time transformations of upstream files.
+
+There are two categories, and nothing else is ever changed:
+
+  * `enterprise-promotion`: removal of Odoo Enterprise commercial promotions (below);
+  * `upstream-fix`: a minimal fix of an upstream defect that breaks a kernel feature, kept only
+    until upstream fixes it (the build fails when the expected text is gone, so a fixed upstream is
+    noticed and the transformation removed).
 
 Odoo Community advertises Odoo Enterprise from three places of the files a kernel ships:
 
@@ -18,6 +25,9 @@ Every transformation here is explicit and checked:
   * the build searches every file of the upstream commit (all official addons, not only the kernel's)
     for references to what is removed, and fails if it finds one;
   * the result is a pure function of the upstream bytes, so `verify` can apply it again.
+
+Upstream fixes are text replacements: the exact original text must occur the expected number of
+times, the replacement is fixed, and the result must contain it.
 
 Everything else stays byte-identical to upstream.
 """
@@ -42,6 +52,7 @@ class RecordRemoval:
     preserve: dict           # name -> reason it is kept
 
     kind = 'remove-records'
+    category = 'enterprise-promotion'
 
 
 @dataclass(frozen=True)
@@ -59,6 +70,23 @@ class ElementRemoval:
     only_fields: str = ''    # if set, every <field> inside a match must contain this text
 
     kind = 'remove-elements'
+    category = 'enterprise-promotion'
+
+
+@dataclass(frozen=True)
+class TextReplacement:
+    """Replace an exact text, a fixed number of times: a minimal fix of an upstream defect."""
+    path: str
+    addon: str
+    purpose: str
+    description: str
+    old: str
+    new: str
+    expected: int
+    defect: str              # what fails upstream, and where it is documented
+
+    kind = 'replace-text'
+    category = 'upstream-fix'
 
 
 MODULE_DATA = 'odoo/addons/base/data/ir_module_module.xml'
@@ -91,6 +119,18 @@ INTER_COMPANY_SETTING = ElementRemoval(
     references=(r'''["']inter_company["']''', r'''["']inter_companies_rules["']'''),
     only_fields='widget="upgrade_boolean"')
 
+TOUR_CLIPBOARD = TextReplacement(
+    'addons/web_tour/static/src/tour_helpers/tour_helpers_clipboard.js', 'web_tour',
+    'fix an upstream defect: read navigator.clipboard with optional chaining at module load, so the '
+    'tours work in a non-secure context (plain HTTP on an address other than localhost)',
+    'module-level read of navigator.clipboard.writeText',
+    old='const originalClipboardWriteText = window.navigator.clipboard.writeText;\n',
+    new='const originalClipboardWriteText = window.navigator.clipboard?.writeText;\n',
+    expected=1,
+    defect='navigator.clipboard is undefined outside secure contexts; the module throws at load, '
+           'TourInteractive is never defined and every tour fails ("Cannot destructure property '
+           "'TourInteractive'\"); docs/upstream-fixes.md")
+
 SPECS: dict[str, tuple] = {
     '19.0': (
         RecordRemoval(MODULE_DATA, 'base', APPS_PURPOSE, remove=COMMON_APPS + ('industry_fsm',),
@@ -99,7 +139,7 @@ SPECS: dict[str, tuple] = {
         PRICING_LINKS, INTER_COMPANY_SETTING),
     '20.0': (
         RecordRemoval(MODULE_DATA, 'base', APPS_PURPOSE, remove=COMMON_APPS + ('accountant',), preserve=dict(SEPA)),
-        PRICING_LINKS, INTER_COMPANY_SETTING),
+        PRICING_LINKS, INTER_COMPANY_SETTING, TOUR_CLIPBOARD),
 }
 
 RECORD_RE = re.compile(r'^[ \t]*<record model="ir\.module\.module" id="base\.module_([a-z0-9_]+)">\n'
@@ -173,11 +213,25 @@ def _remove_elements(spec: ElementRemoval, text: str) -> tuple[str, dict]:
                     'affected_xml_ids': sorted({f'{addon}.{a}' if a and '.' not in a else a for a in affected})}
 
 
+def _replace_text(spec: TextReplacement, text: str) -> tuple[str, dict]:
+    found = text.count(spec.old)
+    if found != spec.expected:
+        raise TransformError(f'{spec.path}: expected {spec.expected} x {spec.description}, found {found} '
+                             '(changed or fixed upstream); review transforms.py')
+    if spec.new in text:
+        raise TransformError(f'{spec.path}: already contains the replacement (fixed upstream?)')
+    result = text.replace(spec.old, spec.new)
+    return result, {'replaced': spec.description, 'count': found, 'old_text': spec.old, 'new_text': spec.new,
+                    'defect': spec.defect}
+
+
 def apply(spec, data: bytes) -> tuple[bytes, dict]:
     """Transformed bytes and the details recorded in the manifest. Pure and deterministic."""
     text = data.decode('utf-8')
     if isinstance(spec, RecordRemoval):
         result, details = _remove_records(spec, text)
+    elif isinstance(spec, TextReplacement):
+        result, details = _replace_text(spec, text)
     else:
         result, details = _remove_elements(spec, text)
     return result.encode('utf-8'), details
@@ -191,7 +245,7 @@ def reference_patterns(spec) -> list[tuple[str, str]]:
         return [(rf'base\.module_({names})([^a-z0-9_]|$)', ''),
                 # an unqualified ref="module_x" only points at base's record from inside base
                 (rf'''ref(=|\(\s*)["']module_({names})["']''', 'odoo/addons/base/')]
-    return [(p, '') for p in spec.references]
+    return [(p, '') for p in getattr(spec, 'references', ())]   # a replacement removes nothing
 
 
 def find_references(spec, src) -> list[str]:

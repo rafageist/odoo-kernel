@@ -7,9 +7,11 @@ path must respect.
 
 1. **Unmodified Odoo, except declared transformations.** Every upstream file is byte-identical to the
    commit in `BUILD-MANIFEST.json`, except the few files transformed to remove Odoo Enterprise
-   commercial promotions ([enterprise-promotions.md](enterprise-promotions.md)). Behaviour differences with stock Odoo come only from
-   which addons are **on disk**, and from those promotions being absent: no Enterprise app records
-   in Apps (except the preserved ones), no Upgrade buttons, no Enterprise-only setting.
+   commercial promotions ([enterprise-promotions.md](enterprise-promotions.md)) or to fix an upstream
+   defect ([upstream-fixes.md](upstream-fixes.md)). Behaviour differences with stock Odoo come only from
+   which addons are **on disk**, from those promotions being absent (no Enterprise app records
+   in Apps except the preserved ones, no Upgrade buttons, no Enterprise-only setting), and from the
+   fixed defects (on 20.0, tours also work over plain HTTP).
 2. **Fresh database.** `-i base` installs exactly the profile's `addons` (kernel: `base`, `web`, `rpc`).
    Support addons and placeholders are not installed.
 3. **Framework services available:**

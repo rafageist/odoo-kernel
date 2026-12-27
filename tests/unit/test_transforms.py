@@ -143,7 +143,9 @@ def test_real_specifications():
     assert set(locked_series()) <= set(REAL)
     for series, specs in REAL.items():
         records = [s for s in specs if isinstance(s, real.RecordRemoval)]
-        assert len(records) == 1 and {s.path for s in specs} == {real.MODULE_DATA, real.MODULE_VIEWS, real.SETTINGS_VIEW}
+        promos = {real.MODULE_DATA, real.MODULE_VIEWS, real.SETTINGS_VIEW}
+        assert len(records) == 1 and {s.path for s in specs if s.category == 'enterprise-promotion'} == promos
+        assert {s.category for s in specs} <= {'enterprise-promotion', 'upstream-fix'}
         for spec in records:
             assert 'payment_sepa_direct_debit' in spec.preserve and 'payment_sepa_direct_debit' not in spec.remove
             assert not set(spec.remove) & set(spec.preserve) and len(set(spec.remove)) == len(spec.remove)
@@ -151,6 +153,25 @@ def test_real_specifications():
     assert real.PRICING_LINKS.expected == 2 and real.INTER_COMPANY_SETTING.expected == 1
     assert real.INTER_COMPANY_SETTING.addon == 'base_setup'
     assert 'accountant' in REAL['19.0'][0].preserve and 'accountant' in REAL['20.0'][0].remove
+    # the tour clipboard fix exists only where the defect exists (20.0)
+    assert real.TOUR_CLIPBOARD in REAL['20.0'] and real.TOUR_CLIPBOARD not in REAL['19.0']
+
+
+def test_text_replacement():
+    """An upstream fix replaces the exact text, records it, and fails when upstream changed or fixed it."""
+    spec = transforms.TOUR_CLIPBOARD
+    src = ('import x;\n\n' + spec.old + '\npatch();\n').encode()
+    out, details = transforms.apply(spec, src)
+    assert out == src.replace(spec.old.encode(), spec.new.encode()) and out != src
+    assert details['count'] == 1 and details['old_text'] == spec.old and details['new_text'] == spec.new
+    assert transforms.apply(spec, src) == (out, details)                       # deterministic
+    with pytest.raises(transforms.TransformError, match='found 0'):
+        transforms.apply(spec, b'import x;\n')                                 # changed upstream
+    with pytest.raises(transforms.TransformError, match='found 2'):
+        transforms.apply(spec, src + spec.old.encode())
+    with pytest.raises(transforms.TransformError, match='found 0'):
+        transforms.apply(spec, out)                                              # fixed upstream
+    assert transforms.reference_patterns(spec) == []
 
 
 class _Rec:
