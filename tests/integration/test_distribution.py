@@ -25,8 +25,9 @@ def test_minimal_inventory(dist, manifest):
     assert addons == set(prof['addons']) | set(prof['support_addons']) | placeholders
     roles = {a['name']: a['role'] for a in manifest['addons']}
     assert roles == {**{a: 'installed' for a in prof['addons']}, **{a: 'support' for a in prof['support_addons']}}
-    assert {p['category'] for p in manifest['placeholders']} == {
-        'Services/Timesheets', 'Services/Project', 'Sales/Sales', 'Marketing/Email Marketing'}
+    # the four category placeholders of 0.2.0 existed only for the Enterprise app promotions of
+    # base/data/ir_module_module.xml, which the build now removes (see test_enterprise_promotions.py)
+    assert manifest['placeholders'] == []
     framework = manifest['excluded']['excluded_framework_entries']   # odoo/addons/test_* and .gitkeep only
     assert framework and all(e.rsplit('/', 1)[-1].startswith('test_') or e.endswith('.gitkeep') for e in framework), framework
     for d in ('doc', 'debian', 'addons/sale', 'addons/account', 'addons/portal'):

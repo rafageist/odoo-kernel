@@ -42,12 +42,17 @@ Upgrades between series (19.0 to 20.0) are database migrations. odoo-kernel does
 
 To add a series:
 1. Add `upstream/<series>.json` with the head commit of the upstream branch.
-2. Push. CI validates the new series with everything above.
-3. If something fails, adapt the tests, never Odoo. Test addons that use APIs that changed between
+2. Add the series to `SPECS` in `src/odoo_kernel/transforms.py`: the explicit list of Enterprise app
+   records to remove and to preserve, after checking references across all Community addons of the
+   series ([enterprise-promotions.md](enterprise-promotions.md)). Without it the build refuses the
+   series.
+3. Push. CI validates the new series with everything above.
+4. If something fails, adapt the tests, never Odoo (beyond the declared promotion removals). Test addons that use APIs that changed between
    series live in `tests/fixtures/addons-<series>/`; the series-independent ones live in
    `tests/fixtures/addons/`.
 
-To retire a series, delete its lock and its `tests/fixtures/addons-<series>/` directory.
+To retire a series, delete its lock, its `tests/fixtures/addons-<series>/` directory and its entry in
+`transforms.SPECS`.
 
 ## Differences found between 19.0 and 20.0
 

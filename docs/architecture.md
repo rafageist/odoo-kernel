@@ -11,7 +11,8 @@ profile (JSON) ─────────────┤
                             ▼
                    build_tree()  ── git archive (verbatim) ──► staging dir
                             │      invariant check: every exported file == upstream blob
-                            │      placeholders: generated category manifests
+                            │      transforms: remove Enterprise promotions (declared files only)
+                            │      placeholders: generated category manifests (if any)
                             │      generated: KERNEL-NOTICE.md, odoo-kernel.conf
                             │      BUILD-MANIFEST.json + SHA256SUMS
                             ▼
@@ -26,6 +27,7 @@ profile (JSON) ─────────────┤
 | `gitsrc.py` | Read-only access to one commit through the git CLI: `ls-tree`, `cat-file --batch`, `archive`, `grep`. Fetches by SHA when the commit is missing. |
 | `manifests.py` | Addon manifests at the commit; dependency closure; Odoo's two auto-install rules (fresh database and existing database) |
 | `profiles.py` + `profiles/*.json` | Profile definitions (§ [profiles.md](profiles.md)) |
+| `transforms.py` | Deterministic transformations that remove Odoo Enterprise commercial promotions; their per-series lists and safety checks (§ [enterprise-promotions.md](enterprise-promotions.md)) |
 | `placeholders.py` | Works out and validates the category placeholders |
 | `build.py` | Export, invariant checks, generated files, manifest, idempotent output |
 | `archive.py` | Deterministic tar/tar.gz |
@@ -45,7 +47,7 @@ odoo/                                   # framework package, unchanged
 odoo/addons/base/                       # the only entry kept in odoo/addons (test_* removed)
 addons/web/  addons/rpc/  addons/mail/ …   # installed addons of the profile
 addons/http_routing/                    # support addon (shipped, not installed)
-addons/kernel_category_*/__manifest__.py   # generated placeholders (never installable)
+addons/kernel_category_*/__manifest__.py   # generated placeholders, if a commit needs any (none since 0.3.0)
 KERNEL-NOTICE.md  odoo-kernel.conf      # generated
 BUILD-MANIFEST.json  SHA256SUMS         # generated
 ```

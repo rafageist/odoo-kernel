@@ -132,6 +132,17 @@ class GitSource:
         return subprocess.Popen(['git', '-C', str(self.cache), 'archive', '--format=tar', self.commit, '--', *pathspecs],
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
+    def grep_lines(self, pattern: str, pathspecs: list[str]) -> list[tuple[str, int, str]]:
+        """(path, line number, line) of every match (POSIX ERE, text files) at the commit."""
+        p = self.git('grep', '-nIE', '-e', pattern, self.commit, '--', *pathspecs, check=False)
+        if p.returncode not in (0, 1):
+            raise GitError(f'git grep failed: {p.stderr.strip()}')
+        hits = []
+        for ln in p.stdout.splitlines():
+            _, path, num, text = ln.split(':', 3)
+            hits.append((path, int(num), text))
+        return hits
+
     def grep(self, pattern: str, pathspecs: list[str]) -> list[str]:
         p = self.git('grep', '-hoE', pattern, self.commit, '--', *pathspecs, check=False)
         return p.stdout.split()

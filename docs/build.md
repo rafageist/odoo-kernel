@@ -37,14 +37,18 @@ of that file. Nothing ever floats on a branch name.
    is not kept, and the kept `addons/*`, streamed into a temporary directory next to `--out`.
 4. **Check the invariant.** Every expected upstream path is exported with the same git blob id. No
    extra file exists. Symlinks and submodules are rejected.
-5. **Generate the placeholders** required by the kept addons' data files.
-6. **Write the generated files** (`odoo-kernel.conf`, `KERNEL-NOTICE.md`) and **normalize metadata**:
+5. **Remove the Odoo Enterprise commercial promotions** with the declared transformations of the
+   series (`transforms.py`, [enterprise-promotions.md](enterprise-promotions.md)). The build first
+   searches every file of the commit for references to what is removed. It fails if the files no
+   longer match what the transformations expect, or if anything depends on what they remove.
+6. **Generate the placeholders** required by the kept addons' data files (none since 0.3.0).
+7. **Write the generated files** (`odoo-kernel.conf`, `KERNEL-NOTICE.md`) and **normalize metadata**:
    mode 0644/0755 from git, mtime = commit time.
-7. **Write `BUILD-MANIFEST.json` and `SHA256SUMS`.**
-8. **Finalize idempotently.** If `--out` exists, has the same manifest and passes a strict integrity
+8. **Write `BUILD-MANIFEST.json` and `SHA256SUMS`.**
+9. **Finalize idempotently.** If `--out` exists, has the same manifest and passes a strict integrity
    check, it is left untouched (`"status": "unchanged"`). If it differs, the build stops unless
    `--force`, which swaps the directories atomically (`"replaced"`).
-9. **Archive** (optional, `--archive-dir`):
+10. **Archive** (optional, `--archive-dir`):
    - `<name>.tar.gz` and `<name>.tar.gz.sha256`
    - `<name>.json`: tar and tar.gz digests, content digest
    - `<name>.BUILD-MANIFEST.json`
@@ -52,7 +56,10 @@ of that file. Nothing ever floats on a branch name.
 Distribution name: `odoo-kernel-<series>-<profile>-<commit date>-<sha12>`, for example
 `odoo-kernel-<series>-kernel-<YYYYMMDD>-<first 12 hex digits of the commit>`.
 
-## Build manifest (`BUILD-MANIFEST.json`, schema `odoo-kernel/build-manifest/v1`)
+## Build manifest (`BUILD-MANIFEST.json`, schema `odoo-kernel/build-manifest/v2`)
+
+Schema v2 (0.3.0) adds `transformations[]` and the file origin `transformed`. `verify` still accepts
+v1 manifests (0.1.0, 0.2.0), which have neither.
 
 | Key | Content |
 |---|---|
@@ -61,10 +68,11 @@ Distribution name: `odoo-kernel-<series>-<profile>-<commit date>-<sha12>`, for e
 | `upstream` | repository, branch, commit, commit date, root tree id |
 | `profile` | the profile as used |
 | `addons[]` | name, path, version, license, author, `role` (installed/support), upstream tree id |
-| `placeholders[]` | addon, category, xmlid, `referenced_by`, `upstream_providers` |
+| `placeholders[]` | addon, category, xmlid, `referenced_by`, `upstream_providers` (empty since 0.3.0) |
+| `transformations[]` | per transformed file: path, addon, kind, purpose, original and resulting `git_blob`/`sha256`, removed and preserved XML ids or removed elements and affected views ([enterprise-promotions.md](enterprise-promotions.md#recorded-in-the-build-manifest)) |
 | `excluded` | upstream addon count, excluded count, excluded `odoo/addons` entries |
 | `generated_files[]` | path, sha256, purpose |
-| `files[]` | **every** file: path, size, mode, sha256, `origin` (upstream/generated), `git_blob` for upstream files |
+| `files[]` | **every** file: path, size, mode, sha256, `origin` (upstream/transformed/generated), `git_blob` for upstream and transformed files, `upstream_git_blob` for transformed files |
 
 `content_digest` = sha256 over the sorted `"<mode> <sha256> <path>\n"` lines of all files except the
 manifest and `SHA256SUMS`. It identifies the tree content independently of the archive format.
@@ -86,8 +94,10 @@ manifest and `SHA256SUMS`. It identifies the tree content independently of the a
 ## Verification
 
 - `verify DIST` checks integrity (manifest ↔ disk ↔ `SHA256SUMS`, placeholders, generated files,
-  addon set). With the git cache it also checks upstream identity: blob ids against `ls-tree`, tree
-  ids of every kept addon, completeness, and LICENSE/COPYRIGHT presence.
+  transformed files against `transformations[]`, addon set). With the git cache it also checks
+  upstream identity: blob ids against `ls-tree`, tree ids of every kept addon, completeness, and
+  LICENSE/COPYRIGHT presence. For each transformed file it checks the original blob and applies the
+  transformation again, requiring the exact bytes of the distribution.
 - Python writes `__pycache__/*.pyc` next to the sources when Odoo runs from the tree. Those are
   ignored unless `--strict`.
 
@@ -140,6 +150,12 @@ each series is isolated from the others:
 4. `report-failure` (if anything failed): opens, or comments on, the issue *Upstream tracking is
    blocked (<series>)*. The lock stays on the last good commit and the next day's run tries the new
    head again.
+
+An upstream change to the files of the Enterprise-promotion transformations fails the build in
+step 2 and blocks the lock the same way: a new, removed or changed Enterprise app record, a changed
+view fragment, or a new reference to something removed. The `ci` logs show the reason. Fixing it
+means reviewing the change and updating `transforms.py`
+([enterprise-promotions.md](enterprise-promotions.md)).
 
 Pushes made with the workflow token do not trigger other workflows; that is intended, because the
 commit was validated before it was pushed. The run's `package` job holds the distribution archives

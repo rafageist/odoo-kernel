@@ -75,7 +75,7 @@ RUN mkdir -p /var/lib/odoo /mnt/extra-addons \
  && chown odoo:odoo /etc/odoo/odoo.conf
 
 LABEL org.opencontainers.image.title="odoo-kernel" \
-      org.opencontainers.image.description="Minimal, unmodified Odoo Community distribution built by odoo-kernel" \
+      org.opencontainers.image.description="Minimal Odoo Community distribution built by odoo-kernel (upstream files byte-identical except declared removals of Enterprise promotions)" \
       org.opencontainers.image.licenses="LGPL-3.0-only" \
       org.opencontainers.image.source="https://github.com/rafageist/odoo-kernel" \
       io.github.odoo-kernel.distribution="${DIST_NAME}"

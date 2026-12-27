@@ -37,7 +37,7 @@ and in `KERNEL-NOTICE.md`.
 | `kernel-core` | experimental | `-i base` | `base`, `web`, `rpc` |
 | `kernel-strict` | experimental | `-i base`, run with `-c odoo-kernel.conf` | `base`, `web` |
 
-All three ship `http_routing` as a support addon, plus the four category placeholders. On **20.0**
+All three ship `http_routing` as a support addon. On **20.0**
 all three also install `base_report_wkhtmltox` (see *Series addons*).
 
 ## Series addons

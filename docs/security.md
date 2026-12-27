@@ -51,6 +51,8 @@
   shipped addons. The build refuses addons whose manifest license is not `LGPL-3`.
 - **Generated files** (`KERNEL-NOTICE.md`, `odoo-kernel.conf`, placeholders, `BUILD-MANIFEST.json`,
   `SHA256SUMS`) are LGPL-3.0-only, like the generator.
+- **Transformed files** ([enterprise-promotions.md](enterprise-promotions.md)) are Odoo files with Enterprise promotions removed. They
+  remain Odoo's, under LGPL-3, and the manifest records their original and resulting hashes.
 - **Image extras:**
   - Debian packages (fonts, PostgreSQL client, libraries) under their own licenses
   - wkhtmltopdf (LGPL-3)
@@ -62,7 +64,8 @@
 
 ## Category placeholders: isolation
 
-The four `kernel_category_*` addons are generated manifests. `base`'s data refers to categories
+Since 0.3.0 no profile needs one ([enterprise-promotions.md](enterprise-promotions.md)). When the generator emits them, the
+`kernel_category_*` addons are generated manifests. `base`'s data refers to categories
 that otherwise only business addons create.
 
 They cannot interfere:

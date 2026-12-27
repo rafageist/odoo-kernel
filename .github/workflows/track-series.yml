@@ -121,7 +121,8 @@ jobs:
           body="Candidate odoo/odoo $SERIES commit \`${COMMIT}\` failed validation; the lock stays on \`${CURRENT}\`.
 
           - Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
-          - Upstream changes: https://github.com/odoo/odoo/compare/${CURRENT}...${COMMIT}"
+          - Upstream changes: https://github.com/odoo/odoo/compare/${CURRENT}...${COMMIT}
+          - If a build failed in the Enterprise-promotion transformations (\`transforms.py\`: changed app records or view fragments, or new references to removed items), review the upstream change and update the per-series lists; never relax a check (docs/enterprise-promotions.md)."
           number="$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number // empty')"
           if [ -n "$number" ]; then
             gh issue comment "$number" --body "$body"

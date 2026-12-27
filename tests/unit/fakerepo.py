@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from odoo_kernel import transforms
 from odoo_kernel.gitsrc import GitSource
 from odoo_kernel.profiles import Profile
 
@@ -14,7 +15,31 @@ FILES = {
     'LICENSE': 'LGPL-3 text\n', 'COPYRIGHT': 'Copyright (c) Odoo S.A.\n', 'README.md': 'odoo\n',
     'requirements.txt': 'lxml\n', 'setup.py': 'from setuptools import setup\n', 'setup/odoo': '#!/usr/bin/env python3\n',
     'odoo/__init__.py': '', 'odoo/release.py': "version_info = (19, 0, 0, FINAL, 0, '')\n",
-    'odoo/addons/base/__manifest__.py': "{'name': 'Base', 'category': 'Hidden', 'data': ['data/mods.xml'], 'license': 'LGPL-3'}\n",
+    'odoo/addons/base/__manifest__.py': "{'name': 'Base', 'category': 'Hidden', 'license': 'LGPL-3', "
+                                        "'data': ['data/mods.xml', 'data/ir_module_module.xml', 'views/ir_module_views.xml']}\n",
+    # same layout as upstream: an Enterprise promotion (its category exists only for it) and a record
+    # that a Community addon references
+    'odoo/addons/base/data/ir_module_module.xml': (
+        '<?xml version="1.0" encoding="utf-8"?>\n<odoo>\n    <data>\n\n'
+        '        <record model="ir.module.module" id="base.module_web_studio">\n'
+        '            <field name="name">web_studio</field>\n'
+        '            <field name="category_id" ref="base.module_category_marketing_promo"/>\n'
+        '            <field name="license">OEEL-1</field>\n'
+        '            <field name="to_buy" eval="True"/>\n'
+        '        </record>\n\n'
+        '        <record model="ir.module.module" id="base.module_payment_sepa_direct_debit">\n'
+        '            <field name="name">payment_sepa_direct_debit</field>\n'
+        '            <field name="license">OEEL-1</field>\n'
+        '            <field name="to_buy" eval="True"/>\n'
+        '        </record>\n    </data>\n</odoo>\n'),
+    'odoo/addons/base/views/ir_module_views.xml': (
+        '<?xml version="1.0" encoding="utf-8"?>\n<odoo>\n'
+        '        <record model="ir.ui.view" id="module_view_kanban">\n'
+        '            <field name="arch" type="xml"><kanban><footer>\n'
+        '                <a href="https://odoo.com/pricing?utm_source=db" t-if="record.to_buy.raw_value" role="button">Upgrade</a>\n'
+        '            </footer></kanban></field>\n        </record>\n</odoo>\n'),
+    'addons/payment/__manifest__.py': "{'name': 'Payment', 'depends': ['base']}\n",
+    'addons/payment/data/providers.xml': '<odoo><field name="module_id" ref="base.module_payment_sepa_direct_debit"/></odoo>\n',
     'odoo/addons/base/data/mods.xml': '<odoo><record id="module_x" model="ir.module.module">'
                                       '<field name="category_id" ref="base.module_category_sales_sales"/>'
                                       '<field name="other" ref="base.module_category_hidden"/></record></odoo>\n',
@@ -63,3 +88,19 @@ def repo(tmp_path):
 @pytest.fixture
 def kernel_profile():
     return Profile('kernel', 'stable', ('base', 'web', 'rpc'), ('base', 'rpc', 'web'), default=True)
+
+
+# transformations of the fake series (19.0): same rules as the real ones, on the fake files
+FAKE_SPECS = (
+    transforms.RecordRemoval(transforms.MODULE_DATA, 'base', 'remove Enterprise app promotions',
+                             remove=('web_studio',), preserve={'payment_sepa_direct_debit': 'payment references it'}),
+    transforms.ElementRemoval(transforms.MODULE_VIEWS, 'base', 'remove Upgrade buttons', 'pricing link',
+                              pattern=transforms.PRICING_LINKS.pattern, expected=1, must_contain=('to_buy',),
+                              absent_after=('odoo.com/pricing',), references=transforms.PRICING_LINKS.references),
+)
+
+
+@pytest.fixture(autouse=True)
+def fake_transforms(monkeypatch):
+    monkeypatch.setitem(transforms.SPECS, '19.0', FAKE_SPECS)
+    return FAKE_SPECS

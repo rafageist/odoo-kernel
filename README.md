@@ -1,8 +1,11 @@
 # odoo-kernel
 
-A deterministic generator of **minimal, unmodified Odoo Community distributions**: the Odoo framework
-plus a small set of technical addons, taken byte for byte from one exact upstream commit, with every
-other addon physically absent. Distributions are published as source archives and as OCI images.
+A deterministic generator of **minimal Odoo Community distributions**: the Odoo framework plus a
+small set of technical addons, taken from one exact upstream commit, with every other addon
+physically absent. All retained upstream files are byte-identical to that commit, except for a few
+documented, deterministic transformations that remove Odoo Enterprise commercial promotions
+([enterprise-promotions.md](docs/enterprise-promotions.md)). Distributions are published as source
+archives and as OCI images.
 
 - **Odoo series:** every series with a lock in [`upstream/`](upstream) (`upstream/<series>.json`),
   built from this one branch ([series.md](docs/series.md)).
@@ -20,8 +23,7 @@ other addon physically absent. Distributions are published as source archives an
 | `kernel-core` | experimental | `-i base` | `base`, `web`, `rpc` (login page CSS broken by an upstream coupling) |
 | `kernel-strict` | experimental | `-i base`, `-c odoo-kernel.conf` | `base`, `web` |
 
-All profiles also ship `http_routing` (not installed) and four generated, never-installable category
-placeholders. On Odoo 20.0 they also install `base_report_wkhtmltox`, which holds PDF rendering since
+All profiles also ship `http_routing` (not installed). On Odoo 20.0 they also install `base_report_wkhtmltox`, which holds PDF rendering since
 20.0. Details: [docs/profiles.md](docs/profiles.md).
 
 ## Deploy
@@ -49,10 +51,14 @@ docker compose up -d
 
 ## What a distribution guarantees
 
-- **Verbatim upstream.** `BUILD-MANIFEST.json` lists every file with its sha256, its origin and, for
-  upstream files, its git blob id. Only a few files are generated, and all are declared:
-  `KERNEL-NOTICE.md`, `odoo-kernel.conf`, the category placeholders, `BUILD-MANIFEST.json` and
-  `SHA256SUMS`.
+- **Verbatim upstream, except declared transformations.** `BUILD-MANIFEST.json` lists every file
+  with its sha256, its origin and its git blob id. Upstream files are byte-identical to the commit.
+  The only exceptions are the files transformed to remove Odoo Enterprise commercial promotions
+  (Enterprise apps in Apps, their Upgrade buttons, an Enterprise-only setting). Each of those is
+  recorded with its original and resulting hashes, the XML ids it affects and its purpose, and
+  `verify` applies the transformation again to check it
+  ([enterprise-promotions.md](docs/enterprise-promotions.md)). Only a few files are generated, and all
+  are declared: `KERNEL-NOTICE.md`, `odoo-kernel.conf`, `BUILD-MANIFEST.json` and `SHA256SUMS`.
 - **Deterministic and reproducible.** The same commit, profile and generator version give the same
   bytes; CI builds every archive twice on separate machines and compares them.
 - **Validated before release.** Each upstream revision is checked by:

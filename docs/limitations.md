@@ -2,8 +2,10 @@
 
 - **Series:** every series with a lock in `upstream/` ([series.md](series.md)). Each upstream commit is
   validated by CI before the lock of its series moves to it (docs/build.md, *Tracking upstream*). The generator derives placeholders,
-  exclusions and checks from the commit. The integration tests pin some expectations, such as the 4
-  placeholder categories and the `hr_skills` auto-install, and must be reviewed when the lock moves.
+  exclusions and checks from the commit. The integration tests pin some expectations, such as no
+  placeholder and the `hr_skills` auto-install, and must be reviewed when the lock moves. The lists of
+  Enterprise promotions removed at build time are explicit per series, so an upstream change to them
+  fails the build until it is reviewed ([enterprise-promotions.md](enterprise-promotions.md)).
 - **Upstream tests of `base` and `web` are shipped but not supported as a suite.** Several reference
   test modules or addons that are not shipped (`test_convert`, `account`, `website`, …). They can be
   imported (thanks to the `http_routing` support addon), but running them unfiltered is not meaningful.

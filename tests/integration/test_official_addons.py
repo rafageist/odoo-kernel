@@ -2,8 +2,9 @@
 
 For every target the installed set must be EXACTLY the prediction of Odoo's install semantics
 (dependencies + triggered auto_install modules, see odoo_kernel.manifests.install_closure): no
-unrelated business addon may appear. Targets whose categories are provided by placeholders also
-check that the official addon reuses the placeholder-created category.
+unrelated business addon may appear. Targets that provide a category referenced by base also check
+that it exists exactly once (it used to come from a category placeholder; since the Enterprise app
+promotions are removed at build time no placeholder is needed, and the official addon creates it).
 """
 import pytest
 
@@ -16,7 +17,7 @@ from kit import Odoo, log_problems, module_states, sql
 # applications that upstream auto-installs together with a target (pinned on purpose)
 EXTRA_APPS = {}   # minimal staging: only the target's closure is on disk
 
-# (target, domain, placeholder categories it provides, marks)
+# (target, domain, categories it provides that base referenced, marks)
 TARGETS = [
     ('calendar', 'Productivity', [], ()),
     ('contacts', 'Contacts', [], ()),
@@ -57,7 +58,7 @@ def test_official_addon_from_external_path(target, domain, categories, dist, man
     extra_apps = sorted(n for n in installed - declared if available[n].application)
     assert extra_apps == EXTRA_APPS.get(target, []), extra_apps
 
-    # placeholders stay inert; official providers reuse the placeholder-created category
+    # placeholders (if any) stay inert; each provided category exists once and is used
     for ph in manifest['placeholders']:
         assert states[ph['addon']] == 'uninstallable'
     for xmlid in categories:

@@ -5,8 +5,11 @@ path must respect.
 
 ## Guarantees of a distribution
 
-1. **Unmodified Odoo.** Every upstream file is byte-identical to the commit in `BUILD-MANIFEST.json`.
-   Behaviour differences with stock Odoo come only from which addons are **on disk**.
+1. **Unmodified Odoo, except declared transformations.** Every upstream file is byte-identical to the
+   commit in `BUILD-MANIFEST.json`, except the few files transformed to remove Odoo Enterprise
+   commercial promotions ([enterprise-promotions.md](enterprise-promotions.md)). Behaviour differences with stock Odoo come only from
+   which addons are **on disk**, and from those promotions being absent: no Enterprise app records
+   in Apps (except the preserved ones), no Upgrade buttons, no Enterprise-only setting.
 2. **Fresh database.** `-i base` installs exactly the profile's `addons` (kernel: `base`, `web`, `rpc`).
    Support addons and placeholders are not installed.
 3. **Framework services available:**
@@ -106,7 +109,12 @@ behaviour upstream is noticed.
 
 ## Placeholders
 
-`base/data/ir_module_module.xml` references four categories that, upstream, exist only because
+Since 0.3.0 no profile needs a placeholder, and the generator emits none. The four placeholders below
+existed only because of the Enterprise app records of `base/data/ir_module_module.xml`, which the
+build now removes ([enterprise-promotions.md](enterprise-promotions.md)). The mechanism stays: if a future commit makes base reference a
+category that no shipped addon creates, the generator emits a placeholder again.
+
+Up to 0.2.0, `base/data/ir_module_module.xml` referenced four categories that, upstream, exist only because
 business addons declare them:
 
 | Category | Providers |

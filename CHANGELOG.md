@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.3.0 (unreleased)
+
+- **Odoo Enterprise commercial promotions are removed at build time**, on 19.0 and 20.0, by
+  deterministic transformations of three upstream files
+  ([docs/enterprise-promotions.md](docs/enterprise-promotions.md)):
+  - the Enterprise app records of `base/data/ir_module_module.xml`, removed by explicit XML id (19 per
+    series). `base.module_payment_sepa_direct_debit` is preserved because the Community addon `payment`
+    references it, and on 19.0 `base.module_accountant` too, because a Community test references it.
+  - the two Upgrade buttons (links to odoo.com/pricing) of `base/views/ir_module_views.xml`
+  - the Enterprise-only setting "Inter-Company Transactions" (`upgrade_boolean`) of
+    `base_setup/views/res_config_settings_views.xml`
+- All other upstream files stay byte-identical. There is no extra addon, runtime hook, CSS or database
+  cleanup.
+- The build fails if a transformation no longer matches upstream, if an unknown series is built, or if
+  any file of the commit (all Community addons, tests included) references what is removed.
+- Build manifest schema **v2**:
+  - file origin `transformed`, with the original and resulting blob ids
+  - a `transformations[]` section: original and resulting hashes, removed and preserved XML ids,
+    affected views, purpose
+  - `KERNEL-NOTICE.md` lists the transformed files
+  - `verify` checks the declarations and applies each transformation again to the upstream blob. It
+    still accepts v1 manifests.
+- **No category placeholders any more.** The four `kernel_category_*` placeholders existed only for the
+  removed Enterprise app records.
+- Existing databases need no migration: the documented `-u all` removes the Enterprise app records.
+  The old placeholders stay as uninstallable module rows. This is tested from an untransformed build
+  of the same commit.
+- Tests:
+  - fresh database
+  - language load
+  - upgrade of an existing database
+  - installing the official `payment` addon afterwards (SEPA provider linked to the preserved record)
+  - unit tests for every failure mode of the transformations
+
 ## 0.2.0 (2026-12-26)
 
 - **Odoo 20.0**, next to 19.0, from the same `main` branch. Each series has its own lock,
