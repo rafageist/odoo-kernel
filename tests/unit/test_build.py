@@ -37,7 +37,8 @@ def test_build_contents(repo, kernel_profile, tmp_path):
     assert [p['addon'] for p in meta['placeholders']] == ['kernel_category_sales_sales']
     assert meta['placeholders'][0]['upstream_providers'] == ['sale']
     gen = {g['path'] for g in meta['generated_files']}
-    assert gen == {'KERNEL-NOTICE.md', 'odoo-kernel.conf', 'addons/kernel_category_sales_sales/__manifest__.py'}
+    assert gen == {'KERNEL-NOTICE.md', 'odoo-kernel.conf', 'addons/kernel_category_sales_sales/__manifest__.py',
+                   'odoo-kernel-migrations/remove-enterprise-promotions.py'}
     assert 'server_wide_modules = base,rpc,web' in (out / 'odoo-kernel.conf').read_text()
     assert verify_integrity(out) == [] and verify_upstream(out, repo) == []
 

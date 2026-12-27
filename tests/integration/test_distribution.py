@@ -41,7 +41,7 @@ def test_upstream_notices_preserved(dist, manifest, upstream):
     licenses = {a['name']: a['license'] for a in manifest['addons']}
     assert set(licenses.values()) == {'LGPL-3'}
     notice = (dist / 'KERNEL-NOTICE.md').read_text()
-    assert COMMIT in notice and 'unmodified subset' in notice
+    assert COMMIT in notice and 'Transformed upstream files' in notice
     # third-party license files inside the kept addons are shipped too
     assert any('LICENSE' in f['path'] and f['path'].startswith('addons/web/static/lib/') for f in manifest['files'])
 

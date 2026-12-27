@@ -58,7 +58,8 @@ docker compose up -d
   recorded with its original and resulting hashes, the XML ids it affects and its purpose, and
   `verify` applies the transformation again to check it
   ([enterprise-promotions.md](docs/enterprise-promotions.md)). Only a few files are generated, and all
-  are declared: `KERNEL-NOTICE.md`, `odoo-kernel.conf`, `BUILD-MANIFEST.json` and `SHA256SUMS`.
+  are declared: `KERNEL-NOTICE.md`, `odoo-kernel.conf`, `BUILD-MANIFEST.json`, `SHA256SUMS` and a
+  one-time migration script for databases created with an earlier distribution.
 - **Deterministic and reproducible.** The same commit, profile and generator version give the same
   bytes; CI builds every archive twice on separate machines and compares them.
 - **Validated before release.** Each upstream revision is checked by:

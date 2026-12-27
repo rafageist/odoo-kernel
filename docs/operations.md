@@ -54,10 +54,11 @@ example 20.0 to a newer 20.0):
 Moving to another Odoo series (for example 19.0 to 20.0) is a database migration, which neither
 Odoo Community nor odoo-kernel provides.
 
-Upgrading a database created with 0.2.0 or earlier needs nothing extra. Its `-u all` removes the
-Odoo Enterprise app records that newer distributions no longer ship (the `base` update deletes data
-records missing from its files). The old category placeholders stay as uninstallable module rows
-([enterprise-promotions.md](enterprise-promotions.md#existing-databases)).
+A database created with 0.2.0 or earlier needs a **one-time migration** after its first `-u all` with
+0.3.0 or later. The migration removes the Odoo Enterprise app records that newer distributions no
+longer ship, because Odoo's update does not delete module records. Run the script that every
+distribution ships, `odoo-kernel-migrations/remove-enterprise-promotions.py`, once, as described in
+[enterprise-promotions.md](enterprise-promotions.md#existing-databases-one-time-migration).
 
 Every upstream revision accepted by the tracking workflow passed an automated upgrade test. It starts
 from the previous revision, with users, records, a filestore attachment, a chatter message, a custom

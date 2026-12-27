@@ -49,6 +49,7 @@ addons/web/  addons/rpc/  addons/mail/ …   # installed addons of the profile
 addons/http_routing/                    # support addon (shipped, not installed)
 addons/kernel_category_*/__manifest__.py   # generated placeholders, if a commit needs any (none since 0.3.0)
 KERNEL-NOTICE.md  odoo-kernel.conf      # generated
+odoo-kernel-migrations/                 # generated: one-time migration of databases from earlier distributions
 BUILD-MANIFEST.json  SHA256SUMS         # generated
 ```
 
@@ -62,6 +63,7 @@ Odoo always adds `odoo/addons` and `<root>/addons` to `odoo.addons.__path__`, so
 | Category placeholders | `base` data references `base.module_category_*` records that Odoo only creates from the `category` key of manifests found on disk. With the providing addons excluded, database creation fails. See [compatibility.md](compatibility.md#placeholders). |
 | `odoo-kernel.conf` | The profile's `server_wide_modules`. Required for `kernel-strict`, where `rpc` is absent but present in Odoo's default `--load`. |
 | `KERNEL-NOTICE.md` | Provenance and license notice |
+| `odoo-kernel-migrations/remove-enterprise-promotions.py` | One-time migration, run by hand: removes from a database created with an earlier distribution the Enterprise app records the build no longer ships ([enterprise-promotions.md](enterprise-promotions.md#existing-databases-one-time-migration)) |
 | `BUILD-MANIFEST.json` | Machine-readable record |
 | `SHA256SUMS` | Standard checksum list |
 

@@ -3,8 +3,9 @@
   * the distribution: exactly the declared files are transformed, as recorded in the manifest;
   * a fresh database: no Enterprise app record but the preserved ones, no Upgrade button, no
     Enterprise setting; a language still loads (its translations mention the removed records);
-  * an existing database created from an untransformed build (as odoo-kernel 0.2.0 made them):
-    the documented upgrade (`-u all`) removes the promotions, no separate migration is needed;
+  * an existing database created from an untransformed build (as odoo-kernel 0.2.0 made them): the
+    documented upgrade (`-u all`) updates the views but keeps the app records (Odoo gives module
+    records noupdate XML ids); the one-time migration shipped in the distribution removes them;
   * the official payment addon, supplied later, still installs and links its SEPA provider to the
     preserved record.
 """
@@ -66,6 +67,9 @@ def test_distribution_declares_exactly_the_transformations(dist, manifest):
     assert 'upgrade_boolean' not in (dist / SETTINGS).read_text()
     # the promotional records were the only reason for the category placeholders
     assert manifest['placeholders'] == []
+    # the one-time migration for existing databases is shipped and declared
+    assert (dist / transforms.MIGRATION_PATH).read_text() == transforms.MIGRATION_SCRIPT
+    assert transforms.MIGRATION_PATH in {g['path'] for g in manifest['generated_files']}
 
 
 def test_fresh_database_has_no_promotions(kernel_db, dist, data_dir):
@@ -100,33 +104,62 @@ def untransformed_dist(upstream, tmp_path_factory):
     return out
 
 
-def test_existing_database_is_cleaned_by_the_documented_upgrade(untransformed_dist, dist, manifest, dbs, data_dir):
+@pytest.fixture(scope='module')
+def upgraded_existing_db(untransformed_dist, dist, manifest, dbs, data_dir):
+    """A database created from the untransformed build, then upgraded as docs/operations.md says."""
     old_meta = json.loads((untransformed_dist / 'BUILD-MANIFEST.json').read_text())
     assert old_meta['transformations'] == [] and old_meta['placeholders']
     db = dbs.name('kt_promo')
-    try:
-        p = Odoo(untransformed_dist, data_dir).init(db, ','.join(old_meta['profile']['init_modules']))
-        assert p.returncode == 0, p.log[-4000:]
-        assert to_buy_names(db) == REMOVED | PRESERVED              # the promotions are there
-        assert shell_result(Odoo(untransformed_dist, data_dir), db,
-                            "env['res.partner'].create({'name': 'kept across the upgrade'}); env.cr.commit(); "
-                            "print('RESULT true')") is True
-        installed = installed_modules(db)
+    p = Odoo(untransformed_dist, data_dir).init(db, ','.join(old_meta['profile']['init_modules']))
+    assert p.returncode == 0, p.log[-4000:]
+    assert to_buy_names(db) == REMOVED | PRESERVED                  # the promotions are there
+    assert shell_result(Odoo(untransformed_dist, data_dir), db,
+                        "env['res.partner'].create({'name': 'kept across the upgrade'}); env.cr.commit(); "
+                        "print('RESULT true')") is True
+    installed = installed_modules(db)
+    u = Odoo(dist, data_dir).run(db, '-u', 'all', '--stop-after-init')
+    assert u.returncode == 0, u.log[-4000:]
+    assert not log_problems(u.log), log_problems(u.log)
+    yield db, installed
+    dbs.drop(db)
 
-        u = Odoo(dist, data_dir).run(db, '-u', 'all', '--stop-after-init')   # docs/operations.md
-        assert u.returncode == 0, u.log[-4000:]
-        assert not log_problems(u.log), log_problems(u.log)
-        assert to_buy_names(db) == PRESERVED
-        assert removed_xmlids_left(db) == []
-        assert installed_modules(db) == installed == set(manifest['profile']['addons'])
-        assert sql(db, "SELECT count(*) FROM res_partner WHERE name = 'kept across the upgrade'") == [(1,)]
-        # the old placeholders are not on disk any more; they were never installable and stay so
-        states = dict(sql(db, 'SELECT name, state FROM ir_module_module WHERE name LIKE %s', ['kernel_category_%']))
-        assert set(states.values()) <= {'uninstallable'}, states
-        res = shell_result(Odoo(dist, data_dir), db, VIEWS_CHECK)
-        assert res == {'pricing': False, 'upgrade_boolean': False, 'inter_company': False}, res
-    finally:
-        dbs.drop(db)
+
+def test_existing_database_upgrade_updates_views_but_keeps_the_records(upgraded_existing_db, dist, manifest, data_dir):
+    db, installed = upgraded_existing_db
+    # Odoo gives every module record an XML id with noupdate=True: updating base never deletes them
+    assert to_buy_names(db) == REMOVED | PRESERVED
+    res = shell_result(Odoo(dist, data_dir), db, VIEWS_CHECK)      # the views are updated
+    assert res == {'pricing': False, 'upgrade_boolean': False, 'inter_company': False}, res
+    assert installed_modules(db) == installed == set(manifest['profile']['addons'])
+    assert sql(db, "SELECT count(*) FROM res_partner WHERE name = 'kept across the upgrade'") == [(1,)]
+    # the old placeholders are not on disk any more; they were never installable and stay so
+    states = dict(sql(db, 'SELECT name, state FROM ir_module_module WHERE name LIKE %s', ['kernel_category_%']))
+    assert states and set(states.values()) == {'uninstallable'}, states
+
+
+def run_migration(dist, data_dir, db):
+    p = Odoo(dist, data_dir).shell(db, (dist / transforms.MIGRATION_PATH).read_text())
+    line = next((ln for ln in p.log.splitlines() if ln.startswith('odoo-kernel migration: ')), None)
+    assert line, p.log[-3000:]
+    assert not log_problems(p.log), log_problems(p.log)
+    return json.loads(line.split(': ', 1)[1])
+
+
+def test_one_time_migration_of_an_existing_database(upgraded_existing_db, dist, manifest, data_dir):
+    """docs/enterprise-promotions.md, "Existing databases": run once, by hand, after `-u all`."""
+    db, installed = upgraded_existing_db
+    first = run_migration(dist, data_dir, db)
+    assert first == {'removed': sorted(f'base.module_{n}' for n in REMOVED), 'absent': [], 'kept_not_uninstalled': []}
+    assert to_buy_names(db) == PRESERVED and removed_xmlids_left(db) == []
+    assert installed_modules(db) == installed
+    assert sql(db, "SELECT count(*) FROM res_partner WHERE name = 'kept across the upgrade'") == [(1,)]
+    # idempotent
+    again = run_migration(dist, data_dir, db)
+    assert again['removed'] == [] and again['absent'] == first['removed']
+    # a later update of base does not bring them back (they are not in the data files any more)
+    u = Odoo(dist, data_dir).run(db, '-u', 'base', '--stop-after-init')
+    assert u.returncode == 0 and not log_problems(u.log), log_problems(u.log) or u.log[-3000:]
+    assert to_buy_names(db) == PRESERVED
 
 
 @pytest.mark.addons

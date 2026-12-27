@@ -151,3 +151,54 @@ def test_real_specifications():
     assert real.PRICING_LINKS.expected == 2 and real.INTER_COMPANY_SETTING.expected == 1
     assert real.INTER_COMPANY_SETTING.addon == 'base_setup'
     assert 'accountant' in REAL['19.0'][0].preserve and 'accountant' in REAL['20.0'][0].remove
+
+
+class _Rec:
+    def __init__(self, store, xid, state, model='ir.module.module'):
+        self.store, self.xid, self.state, self._name = store, xid, state, model
+
+    def __bool__(self):
+        return True
+
+    def unlink(self):
+        del self.store[self.xid]
+
+
+class _Env:
+    def __init__(self, records):
+        self.store = {x: _Rec(None, x, s) for x, s in records.items()}
+        for r in self.store.values():
+            r.store = self.store
+        self.cr = type('Cr', (), {'commit': lambda self: None})()
+
+    def ref(self, xid, raise_if_not_found=True):
+        return self.store.get(xid)
+
+
+def test_one_time_migration_script(repo, kernel_profile, tmp_path, monkeypatch, capsys):
+    """The shipped script removes exactly the manifest's removed_xml_ids, never an installed module,
+    and changes nothing when run again (offline: a fake env and odoo package)."""
+    import sys
+    import types
+    out = tmp_path / 'dist'
+    build(kernel_profile, repo, out)
+    meta = json.loads((out / 'BUILD-MANIFEST.json').read_text())
+    gen = {g['path']: g for g in meta['generated_files']}
+    assert transforms.MIGRATION_PATH in gen and 'one-time migration' in gen[transforms.MIGRATION_PATH]['purpose']
+    script = (out / transforms.MIGRATION_PATH).read_text()
+    assert script == transforms.MIGRATION_SCRIPT and transforms.MIGRATION_PATH in (out / 'KERNEL-NOTICE.md').read_text()
+    fake_odoo = types.ModuleType('odoo')
+    fake_odoo.__file__ = str(out / 'odoo' / '__init__.py')
+    monkeypatch.setitem(sys.modules, 'odoo', fake_odoo)
+    env = _Env({'base.module_web_studio': 'uninstalled', 'base.module_payment_sepa_direct_debit': 'uninstalled'})
+    exec(compile(script, transforms.MIGRATION_PATH, 'exec'), {'env': env})
+    first = json.loads(capsys.readouterr().out.split('odoo-kernel migration: ', 1)[1])
+    assert first == {'removed': ['base.module_web_studio'], 'absent': [], 'kept_not_uninstalled': []}
+    assert set(env.store) == {'base.module_payment_sepa_direct_debit'}          # the preserved record stays
+    exec(compile(script, transforms.MIGRATION_PATH, 'exec'), {'env': env})
+    again = json.loads(capsys.readouterr().out.split('odoo-kernel migration: ', 1)[1])
+    assert again == {'removed': [], 'absent': ['base.module_web_studio'], 'kept_not_uninstalled': []}
+    installed = _Env({'base.module_web_studio': 'installed'})
+    exec(compile(script, transforms.MIGRATION_PATH, 'exec'), {'env': installed})
+    guarded = json.loads(capsys.readouterr().out.split('odoo-kernel migration: ', 1)[1])
+    assert guarded['kept_not_uninstalled'] == ['base.module_web_studio'] and 'base.module_web_studio' in installed.store

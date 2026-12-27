@@ -103,28 +103,55 @@ only because the Enterprise app records reference categories that no shipped add
 those records, none is needed, so the generator no longer emits them. The placeholder mechanism is
 kept for any future need ([compatibility.md](compatibility.md#placeholders)).
 
-## Existing databases
+## Existing databases: one-time migration
 
-No separate migration is needed. When `base` is updated, Odoo deletes every record of the module
-whose XML id is no longer in its data files (`ir.model.data._process_end`). The documented upgrade
-(`-u all`, [operations.md](operations.md)) therefore removes the Enterprise app records from a
-database created with an earlier distribution. Until that update runs, the old records stay in the
-database, and only the new views apply.
+A database created with an earlier distribution (0.2.0 or before) needs a **one-time migration**.
+The documented upgrade (`-u all`, [operations.md](operations.md)) updates the views: the Upgrade
+buttons and the Enterprise setting disappear. It does **not** delete the Enterprise app records.
+Odoo gives every `ir.module.module` record an XML id with `noupdate=True`, in
+`ir.module.module.create` and `odoo/modules/db.py`. The cleanup at the end of a module update
+(`ir.model.data._process_end`) skips such XML ids.
 
-- **Placeholders:** the old `kernel_category_*` placeholders are no longer on disk. They stay in the
-  database as uninstallable modules, which they always were, and their categories stay as well.
-- **Test:** `tests/integration/test_enterprise_promotions.py` covers this case. It creates a database
-  with the same commit built without the transformations (as 0.2.0 built it), runs `-u all` with the
-  transformed distribution, and checks:
-  - the records, the Upgrade buttons and the setting are gone
-  - the data is kept
-  - the installed set is unchanged
-  - the log is clean
+Every distribution ships the migration as a declared generated file,
+`odoo-kernel-migrations/remove-enterprise-promotions.py`. Run it once, by hand, **after** the
+`-u all` with the new distribution:
+
+```
+# archive installation (docs/install.md)
+python3 "$DIST/odoo-bin" -c /etc/odoo.conf -d odoo --no-http shell \
+    < "$DIST/odoo-kernel-migrations/remove-enterprise-promotions.py"
+
+# container (docs/container.md)
+docker compose run --rm odoo sh -c \
+    'odoo shell -d odoo --no-http < /opt/odoo-kernel/odoo-kernel-migrations/remove-enterprise-promotions.py'
+```
+
+What the script does:
+- It reads `removed_xml_ids` from the distribution's own `BUILD-MANIFEST.json`, so it removes exactly
+  what that distribution's build removed for its series. It has no list of its own.
+- It deletes only records that are not installed. Anything else is reported under
+  `kept_not_uninstalled` and left alone.
+- It prints one line, `odoo-kernel migration: {"removed": [...], "absent": [...], "kept_not_uninstalled": [...]}`.
+- Running it again changes nothing. A later update of `base` does not bring the records back,
+  because they are no longer in its data files.
+- It never runs automatically: there is no hook and no scheduled job.
+
+Without the migration, the old records stay listed in Apps, but without their Upgrade button.
+
+The old `kernel_category_*` placeholders are not on disk any more. They stay in the database as
+uninstallable module rows, which they always were, and their categories stay as well.
+
+`tests/integration/test_enterprise_promotions.py` tests this separately. Starting from a database
+created with the same commit built without the transformations (as 0.2.0 built it):
+- after `-u all`: the views are updated, the records are still there, and the data and the installed
+  set are kept
+- after the migration: the records are gone, the preserved ones remain, a second run changes nothing,
+  a later `-u base` does not recreate them, and the logs are clean
 
 ## Tests
 
 | Where | What |
 |---|---|
-| `tests/unit/test_transforms.py` | manifest records and hashes, determinism, verification re-applying the transformation, tampering, and build failures on upstream changes (new record, non-Enterprise record, unexpected count, missing file, references in any addon, unknown series) |
-| `tests/integration/test_enterprise_promotions.py` | the real files of each series, a fresh database, loading a language, an existing database upgraded with `-u all`, and the official `payment` addon installed afterwards (SEPA provider linked to the preserved record) |
+| `tests/unit/test_transforms.py` | manifest records and hashes, the migration script (removes only the listed records, never an installed module, idempotent), determinism, verification re-applying the transformation, tampering, and build failures on upstream changes (new record, non-Enterprise record, unexpected count, missing file, references in any addon, unknown series) |
+| `tests/integration/test_enterprise_promotions.py` | the real files of each series, a fresh database, loading a language, an existing database upgraded with `-u all` and then migrated once, and the official `payment` addon installed afterwards (SEPA provider linked to the preserved record) |
 | `tests/integration/test_distribution.py` | identity and integrity, including the transformed files; no placeholders |

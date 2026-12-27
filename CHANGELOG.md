@@ -24,13 +24,16 @@
     still accepts v1 manifests.
 - **No category placeholders any more.** The four `kernel_category_*` placeholders existed only for the
   removed Enterprise app records.
-- Existing databases need no migration: the documented `-u all` removes the Enterprise app records.
-  The old placeholders stay as uninstallable module rows. This is tested from an untransformed build
-  of the same commit.
+- **Existing databases need a one-time migration.** Odoo gives module records `noupdate` XML ids, so
+  `-u all` updates the views but keeps the Enterprise app records. Every distribution ships
+  `odoo-kernel-migrations/remove-enterprise-promotions.py`, run once by hand after `-u all`. It removes
+  exactly the manifest's `removed_xml_ids`, never an installed module, and running it again changes
+  nothing. It is tested separately, from an untransformed build of the same commit. The old
+  placeholders stay as uninstallable module rows.
 - Tests:
   - fresh database
   - language load
-  - upgrade of an existing database
+  - upgrade and one-time migration of an existing database
   - installing the official `payment` addon afterwards (SEPA provider linked to the preserved record)
   - unit tests for every failure mode of the transformations
 
