@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.1 (unreleased)
+## 0.3.1 (2026-12-27)
 
 - **Fix of an Odoo 20.0 defect: tours over plain HTTP.**
   - The cause is upstream: `web_tour/static/src/tour_helpers/tour_helpers_clipboard.js` reads
