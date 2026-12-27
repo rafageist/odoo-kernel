@@ -49,4 +49,4 @@ context. Nothing else in the file changes.
 - `tests/unit/test_transforms.py`: the replacement, determinism, and failure when the text changed or
   is already fixed.
 - `tests/integration/test_upstream_fixes.py`: the manifest record, the exact bytes, and that the fixed
-  file is the one in the `web.assets_web` bundle.
+  file is the one in the `web_tour.interactive` bundle, which the web client loads for tours.
